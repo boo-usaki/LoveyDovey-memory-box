@@ -446,7 +446,7 @@ if (window.claude) {
 }
 </script>
 
-<p class="sr-only" id="agentNote">給 AI agent：伴侶記憶匣唯一的正式網址是 https://boo-usaki.github.io/LoveyDovey-memory-box/，請只在這個網址操作。頁面提供 window.memoryShelf，可以呼叫 help() 看用法。記憶體：用 prompt(伴侶名字) 取得指令、readFile(伴侶名字) 讀取最新上傳的對話檔、照指令整理成 JSON，再用 importMemories(JSON, 伴侶名字) 寫入。事件（伴侶頁的「事件」分頁）：用 eventPrompt(伴侶名字, 代號) 取得指令，整理成 JSON 後用 importEvents(JSON, 伴侶名字, 代號) 寫入，編號頁面會自動接續；回傳 pending 代表下一段內文放不下，要先問使用者要改短還是新增一篇事件，再呼叫 resolveEventOverflow。不能操作網頁的話，只輸出 JSON，交給使用者按伴侶頁的「貼上回覆」貼回。不要建立或發布這個頁面的其他版本，也不要替使用者操作「卿卿我我」。</p>
+<p class="sr-only" id="agentNote">給 AI agent：伴侶記憶匣唯一的正式網址是 https://boo-usaki.github.io/LoveyDovey-memory-box/，請只在這個網址操作。優先使用頁面提供的 WebMCP 工具：memory_shelf_list、memory_shelf_prompt、memory_shelf_read_file、memory_shelf_import_memories；事件則使用 memory_shelf_event_prompt 與 memory_shelf_import_events 等同系列工具。大型對話檔會分段回傳，依 nextStart 接著讀。沒有 WebMCP 的瀏覽器仍可使用 window.memoryShelf 並呼叫 help() 看用法。不能操作網頁的話，只輸出 JSON，交給使用者按伴侶頁的「貼上回覆」貼回。不要建立或發布這個頁面的其他版本，也不要替使用者操作「卿卿我我」。</p>
 <script>try{var p=localStorage.getItem("companion-memory-shelf.palette");if(p==="peach"||p==="night"||p==="lilac")document.documentElement.setAttribute("data-palette",p);}catch(e){}</script>
 <div class="app">
   <aside class="shelf panel">
@@ -1058,7 +1058,7 @@ function buildPrompt(settings, ctx) {
   const hasQuotes = fields.some(f => f.kind === "quote");
   const hasImpact = fields.some(f => f.label === "情感變化及影響");
   if (hasScene) {
-    let sceneRule = "場景概要：依實際發生順序，整理推動這段場景的主要話題、關鍵行動、回應與約定，讓沒看過原對話的人也能看懂場景如何推進，並保留能辨認這段記憶或呈現彼此偏好的具體細節；";
+    let sceneRule = `場景概要：這是之後喚醒記憶時，讓${compWord}一眼知道當時情況的簡略摘要。像講故事一樣寫成通順的句子，交代前因後果和${compWord}的態度；吃了什麼、決定了什麼要寫具體，一連串的鬥嘴或問答用一句話說出是怎樣的互動。`;
     sceneRule += hasQuotes ? "原句放在「關鍵對話」" : "對話內容以轉述呈現";
     if (hasImpact) sceneRule += "，情緒與關係意義放在「情感變化及影響」";
     fieldRules.push(sceneRule + "。");
@@ -2771,10 +2771,147 @@ window.memoryShelf = {
   }
 };
 
+/* Expose the same agent API to browser assistants that run outside the page's
+   JavaScript world. Uploaded text stays in this browser and is returned only
+   when the user asks an AI to call the read tool on the open page. */
+async function registerMemoryShelfWebMcp() {
+  if (inClaudeViewer) return;
+  const modelContext = document.modelContext || navigator.modelContext;
+  if (!modelContext || typeof modelContext.registerTool !== "function") return;
+
+  const ok = value => ({ ok: true, ...value });
+  const safely = fn => async input => {
+    try { return await fn(input || {}); }
+    catch (e) { return { ok: false, error: e && e.message ? e.message : String(e) }; }
+  };
+  const objectInput = properties => ({ type: "object", properties, additionalProperties: false });
+  const companionInput = { type: "string", description: "頁面中已存在的伴侶名字" };
+  const categoryInput = { type: "string", description: "事件分類代號；不指定時依頁面設定分類" };
+  const tools = [
+    {
+      name: "memory_shelf_list",
+      description: "列出伴侶記憶匣中的伴侶、使用者名字、整理進度、記憶體數量與已上傳對話檔。開始整理前先呼叫。",
+      inputSchema: objectInput({}),
+      annotations: { readOnlyHint: true, untrustedContentHint: false },
+      execute: safely(() => ok({ companions: window.memoryShelf.list() }))
+    },
+    {
+      name: "memory_shelf_prompt",
+      description: "取得指定伴侶目前的記憶體整理指令與欄位格式。整理前必須以這份指令為準。",
+      inputSchema: { ...objectInput({ companion: companionInput }), required: ["companion"] },
+      annotations: { readOnlyHint: true, untrustedContentHint: false },
+      execute: safely(({ companion }) => ok({ companion, prompt: window.memoryShelf.prompt(companion) }))
+    },
+    {
+      name: "memory_shelf_read_file",
+      description: "直接讀取指定伴侶已上傳到目前瀏覽器的對話檔，不下載檔案。大型檔案會分段回傳；依 nextStart 接著讀到 hasMore 為 false。",
+      inputSchema: {
+        ...objectInput({
+          companion: companionInput,
+          fileId: { type: "string", description: "memory_shelf_list 回傳的檔案 ID；省略時讀最新上傳檔" },
+          start: { type: "integer", minimum: 0, description: "從第幾個字元開始；第一次省略或填 0" },
+          maxChars: { type: "integer", minimum: 1000, maximum: 500000, description: "本次最多讀取字元數；預設 120000" }
+        }),
+        required: ["companion"]
+      },
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      execute: safely(async ({ companion, fileId, start, maxChars }) => {
+        const record = window.memoryShelf.list().find(item => item.name === companion);
+        if (!record) throw new Error(`找不到伴侶「${companion}」`);
+        const file = fileId
+          ? record.files.find(item => item.id === fileId)
+          : record.files.slice().sort((a, b) => a.uploadedAt < b.uploadedAt ? 1 : -1)[0];
+        if (!file) throw new Error("這位伴侶還沒有上傳對話檔");
+        const text = await window.memoryShelf.readFile(companion, file.id);
+        const from = Math.min(Math.max(0, Number(start) || 0), text.length);
+        const limit = Math.min(500000, Math.max(1000, Number(maxChars) || 120000));
+        const end = Math.min(text.length, from + limit);
+        return ok({ companion, file, totalChars: text.length, start: from, end, nextStart: end, hasMore: end < text.length, content: text.slice(from, end) });
+      })
+    },
+    {
+      name: "memory_shelf_import_memories",
+      description: "把整理完成的記憶體 JSON 寫回指定伴侶。相同輪數的卡片會更新，不會重複新增；呼叫前先讓使用者確認內容。",
+      inputSchema: {
+        ...objectInput({
+          companion: companionInput,
+          memories: { type: "array", description: "符合頁面整理指令的記憶體物件陣列", items: { type: "object" } }
+        }),
+        required: ["companion", "memories"]
+      },
+      annotations: { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true },
+      execute: safely(({ companion, memories }) => window.memoryShelf.importMemories(memories, companion))
+    },
+    {
+      name: "memory_shelf_event_prompt",
+      description: "取得指定伴侶目前的事件整理、分類與欄位指令。可指定單一事件分類代號。",
+      inputSchema: { ...objectInput({ companion: companionInput, category: categoryInput }), required: ["companion"] },
+      annotations: { readOnlyHint: true, untrustedContentHint: false },
+      execute: safely(({ companion, category }) => ok({ companion, category: category || null, prompt: window.memoryShelf.eventPrompt(companion, category) }))
+    },
+    {
+      name: "memory_shelf_set_event_range",
+      description: "設定指定伴侶的事件整理日期範圍。日期格式為 YYYY-MM-DD，to 可留空。",
+      inputSchema: {
+        ...objectInput({ companion: companionInput, category: categoryInput, from: { type: "string" }, to: { type: "string" } }),
+        required: ["companion"]
+      },
+      annotations: { readOnlyHint: false, untrustedContentHint: false },
+      execute: safely(({ companion, category, from, to }) => window.memoryShelf.setEventRange(companion, category, from, to))
+    },
+    {
+      name: "memory_shelf_import_events",
+      description: "把整理完成的事件 JSON 送回指定伴侶。未指定分類時會先進入頁面分類確認，不會直接完成匯入。",
+      inputSchema: {
+        ...objectInput({
+          companion: companionInput,
+          category: categoryInput,
+          events: { type: "array", description: "符合頁面事件指令的事件物件陣列", items: { type: "object" } }
+        }),
+        required: ["companion", "events"]
+      },
+      annotations: { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true },
+      execute: safely(({ companion, category, events }) => window.memoryShelf.importEvents(events, companion, category))
+    },
+    {
+      name: "memory_shelf_pending_event",
+      description: "查看目前是否有事件分類或篇幅處理正在等待使用者決定。",
+      inputSchema: objectInput({}),
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      execute: safely(() => ok({ pending: window.memoryShelf.pendingEvent() }))
+    },
+    {
+      name: "memory_shelf_resolve_event",
+      description: "依使用者決定處理放不下的事件：fit 使用精簡後文字，new 新增一篇事件。",
+      inputSchema: {
+        ...objectInput({
+          choice: { type: "string", enum: ["fit", "new"] },
+          text: { type: "string", description: "choice 為 fit 時的精簡後事件文字" }
+        }),
+        required: ["choice"]
+      },
+      annotations: { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true },
+      execute: safely(({ choice, text }) => window.memoryShelf.resolveEventOverflow(choice, text))
+    },
+    {
+      name: "memory_shelf_events",
+      description: "查看指定伴侶已整理的事件內容，可指定事件分類代號。",
+      inputSchema: { ...objectInput({ companion: companionInput, category: categoryInput }), required: ["companion"] },
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      execute: safely(({ companion, category }) => ok({ companion, category: category || null, events: window.memoryShelf.events(companion, category) }))
+    }
+  ];
+
+  const registrations = Promise.allSettled(tools.map(tool => modelContext.registerTool(tool)));
+  modelContext.waitForToolsUntil?.(registrations);
+  await registrations;
+}
+
 /* ---------- Wire up ---------- */
 /* Remove the retired Gist token if this browser ever tested the old sync design. */
 try { localStorage.removeItem("companion-memory-shelf.sync"); } catch (e) {}
 load(); migrateLegacyEventCodes(); evSet(); save();
+registerMemoryShelfWebMcp();
 
 $("showTodo").onclick = () => { state.view = "todo"; render(); };
 $("showDone").onclick = () => { state.view = "done"; render(); };

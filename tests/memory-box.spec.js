@@ -41,8 +41,9 @@ test.describe('記憶體', () => {
     expect(prompt).toContain('模型換代以後，測試伴侶A還是測試伴侶A');
     expect(prompt).toContain('測試伴侶A遇到這種情況會怎麼想、怎麼說、怎麼做');
     expect(prompt).toContain('測試伴侶A與測試使用者A是如何相處的，共同建造了哪些記憶');
-    expect(prompt).toContain('依實際發生順序，整理推動這段場景的主要話題、關鍵行動、回應與約定');
-    expect(prompt).toContain('保留能辨認這段記憶或呈現彼此偏好的具體細節');
+    expect(prompt).toContain('這是之後喚醒記憶時，讓測試伴侶A一眼知道當時情況的簡略摘要');
+    expect(prompt).toContain('像講故事一樣寫成通順的句子，交代前因後果和測試伴侶A的態度');
+    expect(prompt).toContain('吃了什麼、決定了什麼要寫具體，一連串的鬥嘴或問答用一句話說出是怎樣的互動');
     expect(prompt).toContain('原句放在「關鍵對話」，情緒與關係意義放在「情感變化及影響」');
     expect(prompt).not.toContain('照原文寫清楚主詞');
     expect(prompt).not.toContain('不要合併成「兩人都說了」');
@@ -76,7 +77,7 @@ test.describe('記憶體', () => {
       save();
       return memoryShelf.prompt('測試伴侶A');
     });
-    expect(noScenePrompt).not.toContain('場景概要：依實際發生順序');
+    expect(noScenePrompt).not.toContain('場景概要：這是之後喚醒記憶時');
     expect(noScenePrompt).not.toContain('- 場景概要');
     expect(noScenePrompt).not.toContain('【欄位規則】');
     expect(page.errors).toEqual([]);
@@ -114,6 +115,51 @@ test.describe('記憶體', () => {
     await expect(page.locator('#promptNote')).toBeHidden();
     await expect(page.locator('#promptNote')).toHaveText('');
     await expect(page.locator('#flowStep3Note')).toContainText('匯入後可以逐段確認分類');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('WebMCP 讓瀏覽器 AI 直接讀取上傳檔、取得指令並匯入記憶體', async ({ browser }) => {
+    const webMcpStub = () => {
+      window.__webMcpTools = [];
+      Object.defineProperty(document, 'modelContext', { configurable: true, value: {
+        registerTool(tool) { window.__webMcpTools.push(tool); return Promise.resolve(); },
+        waitForToolsUntil(promise) { window.__webMcpReady = Promise.resolve(promise); },
+      } });
+    };
+    const { context, page } = await openDevice(browser, { init: webMcpStub });
+    await page.waitForFunction(() => window.__webMcpTools.length === 10);
+    const names = await page.evaluate(() => window.__webMcpTools.map(tool => tool.name));
+    expect(names).toEqual([
+      'memory_shelf_list', 'memory_shelf_prompt', 'memory_shelf_read_file', 'memory_shelf_import_memories',
+      'memory_shelf_event_prompt', 'memory_shelf_set_event_range', 'memory_shelf_import_events',
+      'memory_shelf_pending_event', 'memory_shelf_resolve_event', 'memory_shelf_events',
+    ]);
+
+    await page.evaluate(async () => {
+      memoryShelf.addCompanion('測試伴侶A', '測試使用者A');
+      companionRecord('測試伴侶A').files = [{ id: 'f-webmcp', name: '測試伴侶A對話.txt', size: 18, uploadedAt: new Date().toISOString() }];
+      await fileDB.put('f-webmcp', '第一輪對話\n第二輪對話\n第三輪對話');
+      save();
+    });
+    const listResult = await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_list').execute({}));
+    expect(listResult.ok).toBe(true);
+    expect(listResult.companions[0].files[0].name).toBe('測試伴侶A對話.txt');
+
+    const promptResult = await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_prompt').execute({ companion: '測試伴侶A' }));
+    expect(promptResult.ok).toBe(true);
+    expect(promptResult.prompt).toContain('模型換代以後，測試伴侶A還是測試伴侶A');
+
+    const fileResult = await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_read_file').execute({ companion: '測試伴侶A' }));
+    expect(fileResult).toMatchObject({ ok: true, companion: '測試伴侶A', start: 0, hasMore: false });
+    expect(fileResult.content).toBe('第一輪對話\n第二輪對話\n第三輪對話');
+    expect(fileResult.file.name).toBe('測試伴侶A對話.txt');
+
+    const imported = await page.evaluate(memories => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_import_memories').execute({ companion: '測試伴侶A', memories }), [MEM(1, 'WebMCP 匯入')]);
+    expect(imported).toMatchObject({ ok: true, added: 1, replaced: 0, lastRound: 10 });
+    expect(await realMemories(page)).toBe(1);
+    expect(await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_read_file').annotations)).toMatchObject({ readOnlyHint: true, untrustedContentHint: true });
+    expect(await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_import_memories').annotations)).toMatchObject({ readOnlyHint: false, consequentialHint: true });
     expect(page.errors).toEqual([]);
     await context.close();
   });
@@ -610,7 +656,13 @@ test.describe('使用說明', () => {
 });
 
 test.describe('在 Claude Artifact 裡打開', () => {
-  const claudeStub = () => { window.__claudeUse = []; window.claude = { use: x => { window.__claudeUse.push(x); return Promise.resolve(null); } }; };
+  const claudeStub = () => {
+    window.__claudeUse = []; window.__webMcpTools = [];
+    window.claude = { use: x => { window.__claudeUse.push(x); return Promise.resolve(null); } };
+    Object.defineProperty(document, 'modelContext', { configurable: true, value: {
+      registerTool(tool) { window.__webMcpTools.push(tool); return Promise.resolve(); },
+    } });
+  };
 
   test('只顯示正式網址提示，不呼叫 db/user、不存資料、沒有 agent API', async ({ browser }) => {
     const { context, page } = await openDevice(browser, { init: claudeStub });
@@ -618,6 +670,7 @@ test.describe('在 Claude Artifact 裡打開', () => {
     await expect(page.locator('#retiredNotice')).toContainText('伴侶記憶匣只在正式網站更新，請改用正式版。');
     await expect(page.locator('.app')).toBeHidden();
     expect(await page.evaluate(() => window.__claudeUse)).toEqual([]);
+    expect(await page.evaluate(() => window.__webMcpTools)).toEqual([]);
     expect(await page.evaluate(() => typeof window.memoryShelf)).toBe('undefined');
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
     await expect(page.locator('#retiredOpen')).toHaveAttribute('href', OFFICIAL);

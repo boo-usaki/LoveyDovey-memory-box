@@ -20,7 +20,7 @@
 6. 對話類欄位要保留說話者的名字，格式是「名字：「內容」」，一句一行（用 \n 換行）。
 
 【欄位規則】
-- 場景概要：依實際發生順序，整理推動這段場景的主要話題、關鍵行動、回應與約定，讓沒看過原對話的人也能看懂場景如何推進，並保留能辨認這段記憶或呈現彼此偏好的具體細節；原句放在「關鍵對話」，情緒與關係意義放在「情感變化及影響」。
+- 場景概要：這是之後喚醒記憶時，讓{伴侶}一眼知道當時情況的簡略摘要。像講故事一樣寫成通順的句子，交代前因後果和{伴侶}的態度；吃了什麼、決定了什麼要寫具體，一連串的鬥嘴或問答用一句話說出是怎樣的互動。原句放在「關鍵對話」，情緒與關係意義放在「情感變化及影響」。
 - 關鍵對話：優先保留能呈現{伴侶}的思考、語氣、反應與兩人相處方式的原句；{伴侶}的句數要大於或等於{我}，總句數依這段對話的內容決定，不固定條數。「場景概要」或「情感變化及影響」寫到的承諾、關係定義或相處習慣，要附上直接說出它的原句。
 - 情感變化及影響：整理這段互動前後，{伴侶}與{我}的情緒、理解或關係有什麼變化，以及這件事往後留下的相處方式、默契、承諾或影響。
 
@@ -57,13 +57,13 @@
 
 ## 在瀏覽器裡操作頁面（給能操作網頁的 agent）
 
-請在電腦的瀏覽器打開正式網址 https://boo-usaki.github.io/LoveyDovey-memory-box/ 。頁面提供 `window.memoryShelf`，整個流程可以由你完成：
+請在電腦的瀏覽器打開正式網址 https://boo-usaki.github.io/LoveyDovey-memory-box/ 。頁面優先提供 WebMCP 工具；沒有 WebMCP 的瀏覽器仍可使用 `window.memoryShelf`。整個流程可以由你完成：
 
-1. `memoryShelf.help()` 看用法，`memoryShelf.list()` 看有哪些伴侶、進度和對話檔
-2. `memoryShelf.prompt("伴侶名字")` 取得這位伴侶的整理指令（已寫好名字、格式與從第幾輪接續）—— 以這份為準
-3. `await memoryShelf.readFile("伴侶名字")` 讀取最新上傳的對話檔
+1. WebMCP 呼叫 `memory_shelf_list`；或用 `memoryShelf.help()` 看用法、`memoryShelf.list()` 看有哪些伴侶、進度和對話檔
+2. WebMCP 呼叫 `memory_shelf_prompt`；或用 `memoryShelf.prompt("伴侶名字")` 取得這位伴侶的整理指令（已寫好名字、格式與從第幾輪接續）—— 以這份為準
+3. WebMCP 呼叫 `memory_shelf_read_file` 直接分段讀取頁面裡的上傳檔，依 `nextStart` 接著讀；或用 `await memoryShelf.readFile("伴侶名字")` 讀取最新上傳的對話檔
 4. 照指令整理成 JSON 陣列；指令若要求先試整理一則，先在對話中顯示預覽並等使用者確認，不要先寫入
-5. 使用者確認後，`memoryShelf.importMemories(JSON, "伴侶名字")` 寫入，回傳新增筆數與最新進度
+5. 使用者確認後，WebMCP 呼叫 `memory_shelf_import_memories`；或用 `memoryShelf.importMemories(JSON, "伴侶名字")` 寫入，回傳新增／更新筆數與最新進度
 
 不能操作網頁的話：只輸出 JSON（直接回覆，或存成 `.json` 檔），交給使用者自己在伴侶頁面按「貼上回覆」貼回。
 
@@ -71,10 +71,10 @@
 
 使用者請你整理「事件」（例如 FIR、EV、DIA、EST）時：
 
-1. `memoryShelf.setEventRange("伴侶名字", "", "2026-02-01", "2026-02-20")` 設定日期範圍（「到」可以留空）
-2. `memoryShelf.eventPrompt("伴侶名字")` 取得事件整理與分類指令 —— 以這份為準
-3. `await memoryShelf.readFile("伴侶名字")` 讀對話檔，照指令整理成 JSON 陣列；指令若要求先試整理一段，先在對話中顯示預覽並等使用者確認，不要先寫入
-4. `memoryShelf.importEvents(JSON, "伴侶名字")` 送進分類確認畫面。**先停下來讓使用者逐段確認或改正 AI 建議的類別**；使用者按下確認後，頁面才會自動接續編號並放進對應事件的內文
+1. WebMCP 呼叫 `memory_shelf_set_event_range`；或用 `memoryShelf.setEventRange("伴侶名字", "", "2026-02-01", "2026-02-20")` 設定日期範圍（「到」可以留空）
+2. WebMCP 呼叫 `memory_shelf_event_prompt`；或用 `memoryShelf.eventPrompt("伴侶名字")` 取得事件整理與分類指令 —— 以這份為準
+3. 呼叫 `memory_shelf_read_file` 分段讀對話檔；或用 `await memoryShelf.readFile("伴侶名字")` 讀取，照指令整理成 JSON 陣列；指令若要求先試整理一段，先在對話中顯示預覽並等使用者確認，不要先寫入
+4. WebMCP 呼叫 `memory_shelf_import_events`；或用 `memoryShelf.importEvents(JSON, "伴侶名字")` 送進分類確認畫面。**先停下來讓使用者逐段確認或改正 AI 建議的類別**；使用者按下確認後，頁面才會自動接續編號並放進對應事件的內文
 5. 使用者有設定字數上限，而且確認後出現 `pending` 時，代表下一段超過每段內文的字數上限，或目前這篇事件的內文放不下。依畫面或 `pending.ask` 處理，不要自己決定：
    - 改短一點放進這篇：照 `pending.room` 的字數把那段內文精簡，呼叫 `memoryShelf.resolveEventOverflow("fit", 精簡後的文字)`（第一行保留標題行）
    - 新增一篇事件：呼叫 `memoryShelf.resolveEventOverflow("new")`（`pending.canOpenNew` 是 false 時，代表內容必須改短）
