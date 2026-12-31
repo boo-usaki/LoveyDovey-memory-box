@@ -23,7 +23,7 @@ npx playwright install chromium
 npm test
 ```
 
-全部通過會看到 `22 passed`。只想跑某一組，可以用名稱篩選，例如：
+全部通過會看到 `23 passed`。只想跑某一組，可以用名稱篩選，例如：
 
 ```bash
 npx playwright test -g "加密備份與搬移"

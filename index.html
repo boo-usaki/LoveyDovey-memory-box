@@ -302,7 +302,7 @@ input.inline-input { width: 12em; max-width: 100%; padding: 6px 11px; font-size:
 .ev-pick input { margin: 0; width: 19px; height: 19px; accent-color: var(--berry); }
 .ev-review-item pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--f-mono); font-size: 14.5px; line-height: 1.7; color: var(--ink); }
 .muted.warn { color: var(--pink-ink); }
-.pending-bar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 17px; border-radius: var(--r); border: 1px solid var(--pink); background: var(--pink-soft); box-shadow: var(--shadow); color: var(--pink-ink); font-size: 15px; }
+.pending-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 17px; border-radius: var(--r); border: 1px solid var(--pink); background: var(--pink-soft); box-shadow: var(--shadow); color: var(--pink-ink); font-size: 15px; }
 .pending-bar span { flex: 1 1 220px; }
 .restore-box { display: flex; flex-direction: column; gap: 8px; }
 
@@ -476,7 +476,6 @@ if (window.claude) {
   </aside>
 
   <main class="main">
-    <div class="pending-bar" id="evPendingBar" role="alert" aria-live="assertive" hidden><span id="evPendingText"></span><button class="btn sm primary" type="button" id="evPendingGo">查看並處理</button></div>
     <div class="head panel">
       <div class="head-top">
         <div>
@@ -561,6 +560,8 @@ if (window.claude) {
         </li>
       </ol>
     </div>
+
+    <div class="pending-bar" id="evPendingBar" role="alert" aria-live="assertive" hidden><span id="evPendingText"></span><button class="btn sm primary" type="button" id="evPendingGo">查看並處理</button></div>
 
     <div class="list-head" id="listHead">
       <div class="list-title"><span class="latin" id="listLatin">Memories</span><span class="stats" id="stats"></span></div>
@@ -1258,23 +1259,26 @@ function promptCtx(name) {
 function renderPendingBar() {
   const p = typeof getPending === "function" ? getPending() : null, bar = $("evPendingBar");
   const review = state.evr.data;
-  if (!p && review?.items?.length) {
-    bar.hidden = false;
+  const owner = p ? p.companion : review?.items?.length ? review.companion : null;
+  bar.hidden = !owner || state.tab !== "event" || state.current !== owner;
+  if (bar.hidden) {
+    $("evPendingText").textContent = "";
+    return;
+  }
+  if (!p) {
     $("evPendingText").textContent = `${review.companion} 有 ${review.items.length} 則事件待確認`;
     $("evPendingGo").textContent = "繼續挑選";
     return;
   }
-  const here = p && state.current === p.companion && state.tab === "event" && state.view === "todo";
-  bar.hidden = !p;
-  $("evPendingGo").textContent = here ? "查看並處理" : "前往處理";
-  if (p) $("evPendingText").textContent = p.reason === "item"
+  $("evPendingGo").textContent = state.view === "todo" ? "查看並處理" : "前往處理";
+  $("evPendingText").textContent = p.reason === "item"
     ? `${p.companion} 的「${catByCode(p.cat).name}」還有一段「${p.queue[0].keywords || "事件"}」超過每段內文的字數上限，改短後才能繼續匯入。`
     : `${p.companion} 的「${catByCode(p.cat).name}」還有一段「${p.queue[0].keywords || "事件"}」在等妳決定（放進 ${slotDisplayTitle(p.cat, { no: p.slotNo })} 的內文，或新增一篇事件），處理完才能再匯入。`;
 }
 function render() {
-  renderPendingBar();
   const list = companions();
   if (!state.current || !list.some(c => c.name === state.current)) state.current = list[0] ? list[0].name : null;
+  renderPendingBar();
 
   $("listLatin").textContent = "Memories";
   const ul = $("companions"); ul.replaceChildren();
@@ -2232,7 +2236,7 @@ function reviewEventTexts(data) {
 function stageEventReview(text, companion, category) {
   const name = String(companion || state.current || "").trim();
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
-  if (state.evr.data?.items?.length) return { ok: false, error: `${state.evr.data.companion} 還有事件待確認。請先按「繼續挑選」處理上一批。` };
+  if (state.evr.data?.items?.length) return { ok: false, error: `請先到${state.evr.data.companion}的「事件」頁按「繼續挑選」，處理上一批待確認的事件。` };
   const cats = visibleCats(name);
   if (!cats.length) return { ok: false, error: "請先到「記憶體格式與規則」設定事件類別。" };
   const { items, error } = parseEventImport(text, category || cats[0].code);

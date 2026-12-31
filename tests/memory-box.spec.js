@@ -219,6 +219,41 @@ test.describe('記憶體', () => {
 });
 
 test.describe('事件', () => {
+  test('待確認提示只在所屬伴侶的事件頁，位於操作面板和事件清單之間', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(events => {
+      memoryShelf.addCompanion('測試伴侶A');
+      memoryShelf.addCompanion('測試伴侶B');
+      memoryShelf.importEvents(events, '測試伴侶B');
+    }, [EV('甲', '2026-01-01'), EV('乙', '2026-01-02')]);
+    await page.locator('#eventReviewList input').first().uncheck();
+    await page.click('#eventReviewSheet [data-close]');
+    const bar = page.locator('#evPendingBar');
+    await expect(bar).toContainText('測試伴侶B 有 2 則事件待確認');
+    await expect(page.locator('.head + #evPendingBar + #listHead')).toBeVisible();
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 850 });
+      const [head, pending, list] = await Promise.all(['.head', '#evPendingBar', '#listHead'].map(s => page.locator(s).boundingBox()));
+      expect(head.y + head.height).toBeLessThan(pending.y);
+      expect(pending.y + pending.height).toBeLessThan(list.y);
+      expect(pending.x + pending.width).toBeLessThanOrEqual(width);
+    }
+    await page.click('#tabMem');
+    await expect(bar).toBeHidden();
+    await page.click('#tabEv');
+    await expect(bar).toBeVisible();
+    await page.locator('#companions button').filter({ hasText: '測試伴侶A' }).click();
+    await expect(bar).toBeHidden();
+    await expect(page.locator('#evPendingText')).toBeEmpty();
+    await page.locator('#companions button').filter({ hasText: '測試伴侶B' }).click();
+    await page.click('#evPendingGo');
+    await expect(page.locator('#eventReviewCount')).toHaveText('已選 1 / 2 則');
+    await expect(page.locator('#eventReviewList input').first()).not.toBeChecked();
+    expect(await page.evaluate(() => liveEvents().length)).toBe(0);
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('勾選與分類可接續，只有勾選的事件會編號、推進日期', async ({ browser }) => {
     const { context, page } = await openDevice(browser, { viewport: { width: 360, height: 740 }, mobile: true });
     await expect(page).toHaveTitle('伴侶記憶盒');
@@ -245,6 +280,8 @@ test.describe('事件', () => {
     expect(await page.evaluate(() => liveEvents().length)).toBe(0);
     await page.reload();
     expect(await page.evaluate(ev => memoryShelf.importEvents([ev], '測試伴侶A'), EV('新批次', '2026-01-09'))).toMatchObject({ ok: false });
+    await expect(page.locator('#evPendingBar')).toBeHidden();
+    await page.click('#tabEv');
     await page.getByRole('button', { name: '繼續挑選' }).click();
     await expect(page.locator('#eventReviewCount')).toHaveText('已選 2 / 4 則');
     await expect(picks.nth(1)).not.toBeChecked();
@@ -325,6 +362,9 @@ test.describe('事件', () => {
     expect(r.pending.canOpenNew).toBe(true);
     await expect(page.locator('#evPendingBar')).toBeVisible();
     await expect(page.locator('#evPendingBar')).toContainText('在等妳決定');
+    await page.click('#tabMem');
+    await expect(page.locator('#evPendingBar')).toBeHidden();
+    await page.click('#tabEv');
     await expect(page.locator('.card.panel.overflow')).toBeVisible();
     await page.waitForTimeout(2200); // 短暫提示消失後，處理提醒仍必須留著
     await expect(page.locator('#evPendingBar')).toBeVisible();
