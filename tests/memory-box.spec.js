@@ -168,6 +168,7 @@ test.describe('記憶體', () => {
       .execute({ companion: '測試伴侶A', category: 'DIA', events }), [EV('甲', '2026-01-01'), EV('乙', '2026-01-02')]);
     expect(staged.needsReview).toBe(true);
     await page.locator('#eventReviewList input').first().uncheck();
+    await expect(page.locator('#eventReviewList pre').last()).toContainText('[DIA-01-01] 乙');
     expect(await page.evaluate(() => window.__webMcpTools.find(t => t.name === 'memory_shelf_pending_event').execute({})))
       .toMatchObject({ review: { count: 2, selected: 1 } });
     await page.click('#confirmEventReview');
@@ -226,14 +227,20 @@ test.describe('事件', () => {
       memoryShelf.importEvents(events, '測試伴侶A');
     }, [EV('甲', '2026-01-01'), EV('略過', '2026-01-02'), EV('乙', '2026-01-03'), EV('丙', '2026-01-04')]);
     const picks = page.locator('#eventReviewList input'), confirm = page.locator('#confirmEventReview');
+    const heads = async () => (await page.locator('#eventReviewList pre').allTextContents()).map(t => t.split('\n')[0]);
     await page.click('#unpickAllEvents');
     await expect(confirm).toBeDisabled();
+    expect(await heads()).toEqual(['甲', '略過', '乙', '丙']);
     await page.click('#pickAllEvents');
     await expect(page.locator('#eventReviewCount')).toHaveText('已選 4 / 4 則');
+    expect(await heads()).toEqual(['[FIR-01-01] 甲', '[FIR-01-02] 略過', '[FIR-01-03] 乙', '[FIR-01-04] 丙']);
     await picks.nth(1).uncheck();
+    expect(await heads()).toEqual(['[FIR-01-01] 甲', '略過', '[FIR-01-02] 乙', '[FIR-01-03] 丙']);
     await picks.nth(3).uncheck();
     await page.locator('#eventReviewList select').first().selectOption('DIA');
+    expect(await heads()).toEqual(['[DIA-01-01] 甲', '略過', '[FIR-01-01] 乙', '丙']);
     await page.locator('#eventReviewList select').nth(2).selectOption('DIA');
+    expect(await heads()).toEqual(['[DIA-01-01] 甲', '略過', '[DIA-01-02] 乙', '丙']);
     await page.click('#eventReviewSheet [data-close]');
     expect(await page.evaluate(() => liveEvents().length)).toBe(0);
     await page.reload();
@@ -242,11 +249,57 @@ test.describe('事件', () => {
     await expect(page.locator('#eventReviewCount')).toHaveText('已選 2 / 4 則');
     await expect(picks.nth(1)).not.toBeChecked();
     await expect(page.locator('#eventReviewList select').first()).toHaveValue('DIA');
+    expect(await heads()).toEqual(['[DIA-01-01] 甲', '略過', '[DIA-01-02] 乙', '丙']);
+    expect(await page.evaluate(() => state.evr.data.items.every(e => !('slot' in e || 'idx' in e)))).toBe(true);
     expect(await page.locator('#eventReviewList').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     await confirm.click();
     await expect(page.locator('#evPendingBar')).toBeHidden();
     expect(await page.evaluate(() => liveEvents().map(e => [e.keywords, evCode(e)]))).toEqual([['甲','[DIA-01-01]'],['乙','[DIA-01-02]']]);
     expect(await page.evaluate(() => eventRange('測試伴侶A').from)).toBe('2026-01-04');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('預覽依日期接續既有篇號，跳過重複且不占用正式編號', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const first = EV('早', '2026-01-02'), old = EV('舊', '2026-01-01');
+    await page.evaluate(events => {
+      const name = '測試伴侶A';
+      memoryShelf.addCompanion(name);
+      evRec(name, 'FIR').slots = [{ no: 3, baseIdx: 5, hw: 7, closed: false, base: '原文' }];
+      memoryShelf.importEvents([events[1]], name, 'FIR');
+      memoryShelf.importEvents(events, name);
+    }, [EV('晚', '2026-01-03'), old, first, first]);
+    const heads = async () => (await page.locator('#eventReviewList pre').allTextContents()).map(t => t.split('\n')[0]);
+    expect(await heads()).toEqual(['[FIR-03-10] 晚', '【重複，將略過】 舊', '[FIR-03-09] 早', '【重複，將略過】 早']);
+    await page.locator('#eventReviewList input').nth(2).uncheck();
+    expect((await heads())[3]).toBe('[FIR-03-09] 早');
+    expect(await page.evaluate(() => peekEv('測試伴侶A', 'FIR').slots[0].hw)).toBe(8);
+    const texts = await page.locator('#eventReviewList pre').allTextContents();
+    await page.click('#confirmEventReview');
+    expect(await page.evaluate(() => liveEvents().map(eventText).slice(1))).toEqual([texts[3], texts[0]]);
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('等待篇幅決定時只暫停同類預覽，取消勾選後重算，空白篇號不落盤', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const events = [EV('甲', '2026-01-01'), EV('乙', '2026-01-02'), EV('丙', '2026-01-03'), { ...EV('丁', '2026-01-04'), category: 'DIA' }];
+    await page.evaluate(events => {
+      const name = '測試伴侶A';
+      memoryShelf.addCompanion(name);
+      const size = charCount(eventText({ ...events[0], companion: name, cat: 'FIR', slot: 1, idx: 1 }));
+      evSet().slotLimit = String(size * 2 + charCount(EVENT_SEPARATOR) - 1);
+      memoryShelf.importEvents(events, name);
+    }, events);
+    const heads = async () => (await page.locator('#eventReviewList pre').allTextContents()).map(t => t.split('\n')[0]);
+    expect(await heads()).toEqual(['[FIR-01-01] 甲', '【待確認篇幅】 乙', '【待編號】 丙', '[DIA-01-01] 丁']);
+    await page.locator('#eventReviewList input').first().uncheck();
+    expect(await heads()).toEqual(['甲', '[FIR-01-01] 乙', '【待確認篇幅】 丙', '[DIA-01-01] 丁']);
+    expect(await page.evaluate(() => [peekEv('測試伴侶A', 'FIR').slots.length, liveEvents().length, getPending()])).toEqual([0, 0, null]);
+    await page.click('#confirmEventReview');
+    expect(await page.evaluate(() => getPending().queue[0].keywords)).toBe('丙');
+    expect(await page.evaluate(() => liveEvents().map(evCode))).toEqual(['[FIR-01-01]']);
     expect(page.errors).toEqual([]);
     await context.close();
   });
@@ -382,7 +435,7 @@ test.describe('事件', () => {
     await context.close();
   });
 
-  test('匯入前可改分類，確認後才編號，內文用分隔線', async ({ browser }) => {
+  test('匯入前可改分類並預覽編號，確認後才寫入，內文用分隔線', async ({ browser }) => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
     const prompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
@@ -421,8 +474,9 @@ test.describe('事件', () => {
     expect(review.needsReview).toBe(true);
     await expect(page.locator('#eventReviewSheet')).toBeVisible();
     await expect(page.locator('#eventReviewList .ev-review-item')).toHaveCount(2);
-    await expect(page.locator('#eventReviewList pre').first()).toContainText('[FIR-第幾篇-之幾] 個體、附屬品');
+    await expect(page.locator('#eventReviewList pre').first()).toContainText('[FIR-01-01] 個體、附屬品');
     await page.locator('#eventReviewList select').first().selectOption('DIA');
+    await expect(page.locator('#eventReviewList pre').last()).toContainText('[DIA-01-02] 送照片');
     await page.click('#confirmEventReview');
     expect(await page.evaluate(() => liveEvents().map(e => e.cat))).toEqual(['DIA', 'DIA']);
     const slot = await page.evaluate(() => memoryShelf.events('測試伴侶A', 'DIA')[0]);
@@ -558,6 +612,7 @@ test.describe('事件', () => {
     await page.click('#doImport');
     await expect(page.locator('#eventReviewList input')).toBeChecked();
     await expect(page.locator('#eventReviewList select')).toHaveCount(0);
+    await expect(page.locator('#eventReviewList pre')).toContainText('【無代號】');
     await page.click('#cancelEventReview');
     await expect(page.locator('#evPendingBar')).toBeHidden();
     expect(await page.evaluate(() => liveEvents().length)).toBe(0);

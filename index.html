@@ -1942,8 +1942,11 @@ const evCode = e => useCodes() ? `[${e.cat}-${pad2(e.slot)}-${pad2(e.idx)}]` : (
 
 /* Turn one stored small event into the text the user pastes. */
 function eventText(ev) {
+  return formatEventText(ev, fillHead(evFormat().head, ev));
+}
+function formatEventText(ev, heading) {
   const comp = ev.companion, me = userOf(comp);
-  const lines = [], head = nameLabel(fillHead(evFormat().head, ev), comp, me).trim();
+  const lines = [], head = nameLabel(heading, comp, me).trim();
   if (head) lines.push(head);
   for (const f of evLabels(ev)) {
     const items = evItems((ev.fields || {})[f.label]), name = nameLabel(f.label, comp, me);
@@ -2031,8 +2034,9 @@ function nextIdx(name, code, slot) {
 function slotLastDate(name, code, slot) {
   return slotItems(name, code, slot.no).reduce((d, e) => (e.date || "") > d ? e.date : d, "") || slot.start || "";
 }
+const nextSlotNo = r => r.slots.reduce((n, x) => Math.max(n, x.no || 0), 0) + 1;
 function newSlot(r) {
-  const s = { no: r.slots.reduce((n, x) => Math.max(n, x.no || 0), 0) + 1, start: "", end: "", closed: false, base: "", baseIdx: 0, hw: 0, updatedAt: Date.now() };
+  const s = { no: nextSlotNo(r), start: "", end: "", closed: false, base: "", baseIdx: 0, hw: 0, updatedAt: Date.now() };
   r.slots.push(s); return s;
 }
 /* Events whose column record went missing get their column back. */
@@ -2134,6 +2138,9 @@ function advanceEventRanges(ctx) {
   }
 }
 
+const byEventDate = (a, b) => (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : 0;
+const slotRoom = (lim, used) => lim == null ? null : (used ? Math.max(0, lim - used - charCount(EVENT_SEPARATOR)) : lim);
+
 /* Place small events one by one. Stops and asks when the next one would overflow the column,
    including when a single event is longer than a whole column. */
 function placeQueue(queue, ctx) {
@@ -2147,7 +2154,7 @@ function placeQueue(queue, ctx) {
     const slot = openSlot(comp, cat);
     const probe = { ...e, slot: slot.no, idx: nextIdx(comp, cat, slot) };
     const used = charCount(slotBody(comp, cat, slot)), need = charCount(eventText(probe));
-    const room = lim == null ? null : (used ? Math.max(0, lim - used - charCount(EVENT_SEPARATOR)) : lim);
+    const room = slotRoom(lim, used);
     if (perItem != null && need > perItem) return { reason: "item", companion: comp, cat, slotNo: slot.no, room, max: perItem, need, empty: !used, queue, groups: ctx.groups, range: ctx.range, dateCheck: ctx.dateCheck, globalRange: ctx.globalRange };
     if (room != null && need > room) return { reason: "slot", companion: comp, cat, slotNo: slot.no, room, max: room, need, empty: !used, queue, groups: ctx.groups, range: ctx.range, dateCheck: ctx.dateCheck, globalRange: ctx.globalRange };
     if (!slot.start) slot.start = e.date || todayIso();
@@ -2189,19 +2196,38 @@ const pendingInfo = p => p ? { companion: p.companion, category: p.cat, column: 
     ? `「${p.queue[0].keywords}」有 ${p.need} 字，比一篇事件的總字數上限 ${p.room} 字還長，只能改短。請先問使用者要怎麼精簡，再呼叫 resolveEventOverflow("fit", 改短的文字)。`
     : `「${p.queue[0].keywords}」有 ${p.need} 字，但 ${slotDisplayTitle(p.cat, { no: p.slotNo })} 的內文只剩 ${p.room} 字。請先問使用者：要改短一點放進這篇（resolveEventOverflow("fit", 改短的文字)），還是新增一篇事件（resolveEventOverflow("new")）？` } : null;
 
-function reviewEventText(e) {
-  const comp = e.companion, me = userOf(comp), fmt = evFormat();
-  const head = nameLabel(fmt.head, comp, me)
-    .replace(/\{代號\}/g, e.cat || "代號").replace(/\{名稱\}/g, catByCode(e.cat).name)
-    .replace(/\{欄號\}/g, "第幾篇").replace(/\{則號\}/g, "之幾").replace(/\{關鍵字\}/g, e.keywords || "關鍵字");
-  const lines = [];
-  if (head.trim()) lines.push(head);
-  for (const f of evLabels(e)) {
-    const items = evItems((e.fields || {})[f.label]), label = nameLabel(f.label, comp, me);
-    if (f.list) { lines.push(label + "："); items.forEach(x => lines.push("- " + x)); }
-    else lines.push(label + "：" + items.join(" "));
+/* Simulate each category independently. Never open a slot or reserve a number during review. */
+function reviewEventTexts(data) {
+  const name = data.companion, lim = slotLimit(), perItem = itemLimit();
+  const seen = new Set(liveEvents().filter(e => e.companion === name).map(evCanonical));
+  const cursors = new Map(), texts = new Map();
+  const unnumbered = (e, note) => formatEventText(e, [note, e.keywords].filter(Boolean).join(" "));
+  // Same-date events keep their input order. The cards stay where the user put them.
+  for (const e of data.items.slice().sort(byEventDate)) {
+    if (e.selected === false) { texts.set(e, unnumbered(e, "")); continue; }
+    const key = evCanonical(e);
+    if (seen.has(key)) { texts.set(e, unnumbered(e, "【重複，將略過】")); continue; }
+    const cat = e.cat;
+    if (!cursors.has(cat)) {
+      const r = peekEv(name, cat), slot = r.slots.find(s => !s.closed) || { no: nextSlotNo(r) };
+      cursors.set(cat, { no: slot.no, idx: nextIdx(name, cat, slot),
+        used: lim == null ? 0 : charCount(slotBody(name, cat, slot)) });
+    }
+    const cursor = cursors.get(cat);
+    if (cursor.pending) { texts.set(e, unnumbered(e, "【待編號】")); continue; }
+    const text = eventText({ ...e, slot: cursor.no, idx: cursor.idx });
+    const need = charCount(text), room = slotRoom(lim, cursor.used);
+    if ((perItem != null && need > perItem) || (room != null && need > room)) {
+      cursor.pending = true;
+      texts.set(e, unnumbered(e, "【待確認篇幅】"));
+      continue;
+    }
+    texts.set(e, text);
+    seen.add(key);
+    cursor.idx++;
+    if (need) cursor.used += (cursor.used ? charCount(EVENT_SEPARATOR) : 0) + need;
   }
-  return lines.join("\n");
+  return texts;
 }
 function stageEventReview(text, companion, category) {
   const name = String(companion || state.current || "").trim();
@@ -2227,37 +2253,43 @@ function renderEventReview() {
   }
   const cats = visibleCats(data.companion);
   $("eventReviewTitle").textContent = `${data.companion}｜選擇要匯入的事件`;
-  const updateCount = () => {
+  const picks = [], previews = [];
+  const updateReview = () => {
+    const texts = reviewEventTexts(data);
+    data.items.forEach((e, i) => {
+      const text = texts.get(e);
+      if (previews[i].textContent !== text) previews[i].textContent = text;
+    });
     const count = data.items.filter(e => e.selected !== false).length;
     $("eventReviewCount").textContent = `已選 ${count} / ${data.items.length} 則`;
     $("confirmEventReview").disabled = count === 0;
   };
-  const picks = [];
   data.items.forEach((e, i) => {
     const item = el("article", "ev-review-item"), row = el("div", "row-actions");
     const pick = el("input"), label = el("label", "ev-pick");
     pick.type = "checkbox"; pick.checked = e.selected !== false;
     label.append(pick, `第 ${i + 1} 則`); row.append(label);
     picks.push(pick);
-    pick.onchange = () => { e.selected = pick.checked; updateCount(); save(); };
-    const pre = el("pre", null, reviewEventText(e));
+    pick.onchange = () => { e.selected = pick.checked; updateReview(); save(); };
+    const pre = el("pre");
+    previews.push(pre);
     if (useCodes()) {
       const select = el("select");
       select.disabled = !!data.category;
       select.setAttribute("aria-label", `第 ${i + 1} 則分類`);
       cats.forEach(c => { const opt = el("option", null, catLabel(c)); opt.value = c.code; opt.selected = c.code === e.cat; select.append(opt); });
-      select.onchange = () => { e.cat = select.value; pre.textContent = reviewEventText(e); save(); };
+      select.onchange = () => { e.cat = select.value; updateReview(); save(); };
       row.append(select);
     }
     item.append(row, pre); list.append(item);
   });
   const setAll = selected => {
     data.items.forEach((e, i) => { e.selected = selected; picks[i].checked = selected; });
-    updateCount(); save();
+    updateReview(); save();
   };
   $("pickAllEvents").onclick = () => setAll(true);
   $("unpickAllEvents").onclick = () => setAll(false);
-  updateCount();
+  updateReview();
 }
 function confirmEventReview() {
   const data = (state.evr || {}).data;
@@ -2300,7 +2332,7 @@ function importEventsCore(text, companion, code, opts) {
   }
   const queue = [], range = {};
   for (const [k, list] of groups) {
-    list.sort((a, b) => (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : 0);
+    list.sort(byEventDate);
     queue.push(...list);
     const r = opts.globalRange ? eventRange(list[0].companion) : peekEv(list[0].companion, list[0].cat);
     range[k] = { from: r.from || "", to: r.to || "" };
