@@ -1686,7 +1686,7 @@ const migrateCategoryText = text => String(text || "").split(/\r?\n/).map(line =
 }).join("\n");
 const EVENT_FORMAT_VERSION = 4;
 const EV_DEFAULTS = { format: CODE_FORMAT, title: CODE_TITLE, subtitle: DEFAULT_EVENT_SUBTITLE, cats: DEFAULT_EVENT_CATS,
-  itemLimit: "", slotLimit: "", timeSource: "real", extraNote: "", previewFirst: false, unifiedFormat: true,
+  itemLimit: "350", slotLimit: "", timeSource: "real", extraNote: "", previewFirst: false, unifiedFormat: true,
   formatVersion: EVENT_FORMAT_VERSION };
 const LIST_FIELD = /細節|經過|內容|對話|紀錄|描述|過程/;
 const EVENT_TOKENS = /\{(?:代號|名稱|欄號|則號|關鍵字|開始|結束)\}/g;
@@ -3043,7 +3043,7 @@ $("evTimeStatus").onclick = () => { evSet().timeSource = "status"; syncEventForm
 $("resetEventFormat").onclick = () => {
   const es = evSet();
   Object.assign(es, { format: CODE_FORMAT, title: CODE_TITLE, subtitle: DEFAULT_EVENT_SUBTITLE, cats: DEFAULT_EVENT_CATS,
-    itemLimit: "", slotLimit: "", previewFirst: false, unifiedFormat: true });
+    itemLimit: EV_DEFAULTS.itemLimit, slotLimit: EV_DEFAULTS.slotLimit, previewFirst: false, unifiedFormat: true });
   syncEventFormatSheet(); save(); render(); toast("已恢復預設事件格式");
 };
 $("addCompanionBtn").onclick = () => { $("addCompanionBtn").hidden = true; $("addCompanionForm").hidden = false; $("newCompanion").focus(); };

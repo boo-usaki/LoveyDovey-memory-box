@@ -385,6 +385,29 @@ test.describe('事件', () => {
     await context.close();
   });
 
+  test('每段事件預設上限 350 字，保留已儲存的自訂值與留空設定', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
+    const result = await page.evaluate(ev => memoryShelf.importEvents(JSON.stringify([ev]), '測試伴侶A', 'FIR'), EV('超過預設上限', '2026-03-01', 71));
+    expect(result.pending).toMatchObject({ room: 350, canOpenNew: false });
+    for (const limit of ['500', '']) {
+      await page.evaluate(value => {
+        Object.assign(evSet(), { itemLimit: value, slotLimit: '2000' });
+        save();
+      }, limit);
+      await page.reload();
+      await page.click('#openFormat');
+      await page.click('#formatTabEv');
+      await expect(page.locator('#evItemLimit')).toHaveValue(limit);
+      await expect(page.locator('#evSlotLimit')).toHaveValue('2000');
+      const prompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
+      if (limit) expect(prompt).toContain('每段內文控制在 500 字以內');
+      else expect(prompt).not.toContain('每段內文控制在');
+    }
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('事件格式直接編輯、限制可留空、代號可留空', async ({ browser }) => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
@@ -424,8 +447,9 @@ test.describe('事件', () => {
     ].join('\n'));
     await expect(page.locator('#evCatsText')).toHaveValue(/EST｜資產｜紀錄角色已公開資產/);
     await expect(page.locator('#evCatsText')).toBeEditable();
-    await expect(page.locator('#evItemLimit')).toHaveValue('');
+    await expect(page.locator('#evItemLimit')).toHaveValue('350');
     await expect(page.locator('#evSlotLimit')).toHaveValue('');
+    await page.fill('#evItemLimit', '');
     const unlimited = await page.evaluate(ev => memoryShelf.importEvents(JSON.stringify([ev]), '測試伴侶A', 'FIR'), EV('不限制長度', '2026-03-01', 520));
     expect(unlimited.pending).toBeNull();
     await expect(page.locator('#evTitleTpl')).toHaveCount(0);
@@ -467,7 +491,8 @@ test.describe('事件', () => {
     await page.click('#resetEventFormat');
     await expect(page.locator('#evTitleFormat')).toHaveValue('[代號-第幾篇] 類別名稱');
     await expect(page.locator('#evCatsText')).toHaveValue(/EST｜資產｜紀錄角色已公開資產/);
-    await expect(page.locator('#evItemLimit')).toHaveValue('');
+    await expect(page.locator('#evItemLimit')).toHaveValue('350');
+    expect(await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'))).toContain('每段內文控制在 350 字以內');
     await expect(page.locator('#evSlotLimit')).toHaveValue('');
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -484,6 +509,7 @@ test.describe('事件', () => {
     expect(prompt).toContain('沒有符合的事件時輸出 []');
     const single = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A', 'DIA'));
     for (const eventPrompt of [prompt, single]) {
+      expect(eventPrompt).toContain('每段內文控制在 350 字以內，標題行、欄位名稱和標點都算在內。');
       const [body, output] = eventPrompt.split('【輸出格式】');
       expect(body).toContain('【每段內文的欄位】\n- 關鍵字');
       expect(body).toContain('- 細節（');
@@ -503,10 +529,9 @@ test.describe('事件', () => {
     expect(prompt).toContain('【這次整理】');
     expect(prompt).toContain('對話裡真的出現、之後能觸發這段內文的字詞');
     expect(prompt).toContain('時間：使用對話的現實時間');
-    expect(prompt).not.toContain('每段內文控制在');
     expect(prompt).not.toContain('親密的內容');
     expect(prompt).not.toContain('不要自己補充或編造');
-    expect(prompt.split('\n').filter(line => /^\d+\./.test(line))).toHaveLength(3);
+    expect(prompt.split('\n').filter(line => /^\d+\./.test(line))).toHaveLength(4);
     const review = await page.evaluate(evs => memoryShelf.importEvents(JSON.stringify(evs), '測試伴侶A'), [
       EV('個體、附屬品', '2026-02-13'),
       { ...EV('送照片', '2026-02-14'), category: 'DIA' }
