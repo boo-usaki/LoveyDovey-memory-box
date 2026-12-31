@@ -345,6 +345,8 @@ test.describe('事件', () => {
     await page.waitForTimeout(450);
     const plainPrompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
     expect(plainPrompt).toContain(EVENT_GOAL);
+    expect(plainPrompt).not.toContain('只保留和這件事直接相關');
+    expect(plainPrompt).toContain('內容（分成幾行，用陣列）：分行寫事情經過和重要對話');
     expect(plainPrompt).toContain('【規則】\n1. 一件事寫成一則');
     expect(plainPrompt).not.toContain('依事件的性質選擇適合的類別');
     expect(plainPrompt).not.toContain('category 固定寫');
@@ -384,6 +386,14 @@ test.describe('事件', () => {
     expect(prompt).toContain('【規則】\n1. 依事件的性質選擇適合的類別。\n');
     expect(prompt).toContain('沒有符合的事件時輸出 []');
     const single = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A', 'DIA'));
+    for (const eventPrompt of [prompt, single]) {
+      const details = eventPrompt.split('\n').find(line => line.startsWith('- 細節（'));
+      expect(details).toContain('只保留和這件事直接相關、日後值得記住的細節');
+      expect(details).toContain('自然通順的句子交代前因後果');
+      expect(details).toContain('最能表達心意、說明約定或呈現轉折的話，保留原句');
+      expect(details).toContain('敘述只補足情境、行動和反應，不重述對話');
+      expect(details).toContain('敘述與對話分行，每句對話寫成「名字：「……」」');
+    }
     expect(single).toContain(EVENT_GOAL);
     expect(single).toContain('【規則】\n1. 一件事寫成一則');
     expect(single).not.toContain('依事件的性質選擇適合的類別');
