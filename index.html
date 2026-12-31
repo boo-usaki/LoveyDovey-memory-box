@@ -210,14 +210,22 @@ textarea.mono { font-family: var(--f-mono); font-size: 14.5px; line-height: 1.65
   #memRange input { min-width: 0; width: 100%; }
   #memRange label:has(input[type="date"]) { flex-basis: 100%; }
 }
-.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: flow; }
-.flow-step { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); min-width: 0; }
-.flow-title { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.flow-title::before { counter-increment: flow; content: counter(flow); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--pink-soft); color: var(--pink-ink); font-family: var(--f-latin); font-size: 13.5px; font-weight: 500; }
-.flow-step p { margin: 0; }
-.flow-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.flow .files { flex-direction: column; align-items: stretch; width: 100%; }
-.flow .files li { justify-content: space-between; }
+.flow {
+  width: 100%; container: flow / inline-size;
+  list-style: none; counter-reset: flow; margin: 0; padding: 0 clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--bg);
+}
+.flow-step { counter-increment: flow; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 16px 0; }
+.flow-step + .flow-step { border-top: 1px solid var(--line); }
+.flow-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.flow-title::before { content: counter(flow); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--pink-soft); color: var(--pink-ink); font-family: var(--f-latin); font-size: 13.5px; font-weight: 500; }
+.flow-copy { flex: 1 1 260px; max-width: 530px; }
+.flow-step p { margin: 5px 0 0; padding-left: 32px; font-size: 14px; line-height: 1.65; }
+.flow-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.flow-actions, .flow-step > .btn { margin-left: auto; }
+.flow .btn { font-size: 14px; white-space: nowrap; }
+.flow .file-btn { padding: 4px 14px; }
+.flow .file-btn:focus-within { outline: 2px solid var(--berry); outline-offset: 2px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
 .list-title { display: flex; align-items: baseline; gap: 10px; }
 .cp { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--line); width: 100%; }
@@ -226,13 +234,35 @@ textarea.mono { font-family: var(--f-mono); font-size: 14.5px; line-height: 1.65
 .cp-progress { font-size: 16px; }
 .cp-progress b { font-weight: 500; color: var(--pink-ink); font-variant-numeric: tabular-nums; }
 .linkish { border: 0; background: transparent; padding: 0 2px; font-size: 14px; color: var(--pink-ink); text-decoration: underline; text-underline-offset: 3px; }
-.files { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.files li { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; padding: 3px 7px 3px 13px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); max-width: 100%; }
-.files .fdate { color: var(--pink-ink); font-variant-numeric: tabular-nums; }
-.files .fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files button { border: 0; background: transparent; font-size: 13.5px; color: var(--muted); padding: 0 6px; border-radius: 999px; }
-.files button:hover { background: var(--sunk); color: var(--ink); }
-.files button.arm { background: var(--pink); color: var(--ink); }
+.files { flex: 0 0 100%; min-width: 0; list-style: none; margin: 0; padding: 0; }
+.files li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 14px; border-radius: 9px; background: var(--sunk); }
+.files li + li { margin-top: 6px; }
+.file-name { flex: 1 1 245px; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.file-name svg { color: var(--pink-ink); flex: none; }
+.fname { overflow-wrap: anywhere; }
+.file-meta, .file-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.file-meta { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.file-actions { margin-left: auto; gap: 6px; }
+.file-actions::before { content: ""; height: 17px; border-left: 1px solid var(--line); margin-right: 5px; }
+.files button { border: 0; background: transparent; color: var(--muted); font-size: 14px; padding: 3px 6px; border-radius: 8px; }
+.files button:first-child { color: var(--pink-ink); }
+.files button:hover, .files button.arm { background: var(--pink-soft); color: var(--pink-ink); }
+@container flow (max-width: 580px) {
+  .file-name { flex-basis: 100%; gap: 8px; }
+  .files li { padding: 10px; gap: 6px; }
+  .file-meta { gap: 6px; }
+  .file-actions::before { display: none; }
+  .file-actions button { min-height: 36px; }
+}
+@container flow (max-width: 390px) {
+  .flow-step { padding: 13px 0; column-gap: 6px; }
+  .flow-copy { flex-basis: 100%; }
+  .flow .btn { padding-inline: 11px; }
+  .flow .file-btn { padding-inline: 9px; }
+}
+@container flow (max-width: 285px) {
+  .file-meta { flex-direction: column; align-items: flex-start; gap: 0; }
+}
 .edit-progress { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
 .edit-progress label { display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--muted); }
 .edit-progress input { width: 9em; padding: 6px 11px; font-size: 16px; }
@@ -297,7 +327,6 @@ input.inline-input { width: 12em; max-width: 100%; padding: 6px 11px; font-size:
   .tool { width: auto; flex: 1 1 auto; justify-content: center; }
   .tool .latin { display: none; }
   .head { padding: 18px 16px 14px; }
-  .flow { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 16px 16px 12px; }
   .sheet { padding: 18px 16px; }
   .confirm-dialog { padding: 22px 18px; }
@@ -370,6 +399,7 @@ input[type="date"] { border: 1px solid var(--line); border-radius: 12px; backgro
 }
 :root[data-palette="peach"] .dash.sky { background: var(--berry); }
 :root[data-palette="peach"] .panel { --bg: var(--inner); }
+:root[data-palette="peach"] .files li,
 :root[data-palette="peach"] .kw span,
 :root[data-palette="peach"] .say,
 :root[data-palette="peach"] .agent-line code { box-shadow: inset 0 0 0 1px var(--line); }
@@ -563,23 +593,35 @@ if (window.claude) {
         </div>
       </div>
 
+      <template id="fileNameTemplate">
+        <span class="file-name">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8m-8 4h6"/>
+          </svg>
+          <span class="fname"></span>
+        </span>
+      </template>
       <ol class="flow" id="companionPanel" hidden>
         <li class="flow-step">
           <div class="flow-title">上傳對話檔</div>
+          <span class="btn file-btn">＋ 上傳新檔<input type="file" id="chatFile" accept=".txt,.md,.json,.html,text/plain" aria-label="上傳新檔"></span>
           <ul class="files" id="fileList"></ul>
-          <span class="btn file-btn">上傳對話檔<input type="file" id="chatFile" accept=".txt,.md,.json,.html,text/plain" aria-label="上傳對話檔"></span>
         </li>
         <li class="flow-step">
-          <div class="flow-title" id="flowStep2Title">交給 AI 整理</div>
-          <p class="muted" id="promptNote" hidden></p>
+          <div class="flow-copy">
+            <div class="flow-title" id="flowStep2Title">交給 AI 整理</div>
+            <p class="muted" id="promptNote" hidden></p>
+          </div>
           <div class="flow-actions">
             <button class="btn primary" id="copyCompanionPrompt">複製指令</button>
             <button class="btn" id="viewCompanionPrompt">查看／修改</button>
           </div>
         </li>
         <li class="flow-step">
-          <div class="flow-title">貼回 AI 的回覆</div>
-          <p class="muted" id="flowStep3Note">貼上後就會變成下面的記憶體卡片。</p>
+          <div class="flow-copy">
+            <div class="flow-title">貼回 AI 的回覆</div>
+            <p class="muted" id="flowStep3Note">貼上後就會變成下面的記憶體卡片。</p>
+          </div>
           <button class="btn primary" id="importHere">貼上回覆</button>
         </li>
       </ol>
@@ -1748,17 +1790,20 @@ function renderCompanionPanel(cur) {
   const files = (rec.files || []).slice().sort((a, b) => a.uploadedAt < b.uploadedAt ? 1 : -1);
   for (const f of files) {
     const li = el("li");
-    li.append(el("span", "fdate", `${fmtDate(f.uploadedAt)} 上傳`), el("span", "fname", f.name), el("span", "muted", fmtSize(f.size || 0)));
+    const name = $("fileNameTemplate").content.firstElementChild.cloneNode(true);
+    name.querySelector(".fname").textContent = f.name;
+    const meta = el("span", "file-meta"), actions = el("span", "file-actions");
+    meta.append(el("span", "fdate", `${fmtDate(f.uploadedAt)} 上傳`), el("span", null, fmtSize(f.size || 0)));
+    li.append(name, meta, actions);
     const dl = el("button", null, "下載"); dl.setAttribute("aria-label", `下載 ${f.name}`);
     dl.onclick = async () => { try { const t = await fileDB.get(f.id); t ? saveFile(f.name, t, "text/plain") : toast("這個瀏覽器裡找不到檔案內容"); } catch (e) { toast("讀不到檔案內容"); } };
-    li.append(dl);
     const rm = el("button", null, "移除"); rm.setAttribute("aria-label", `移除 ${f.name}`);
     rm.onclick = () => {
       if (!rm.classList.contains("arm")) { rm.classList.add("arm"); rm.textContent = "確定移除"; setTimeout(() => { rm.classList.remove("arm"); rm.textContent = "移除"; }, 3000); return; }
       rec.files = rec.files.filter(x => x.id !== f.id); fileDB.del(f.id).catch(() => {});
       save(); render();
     };
-    li.append(rm); ul.append(li);
+    actions.append(dl, rm); ul.append(li);
   }
   if (!files.length) ul.append(el("li", "muted", "還沒有上傳"));
   $("promptNote").hidden = true;

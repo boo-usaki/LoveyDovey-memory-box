@@ -273,6 +273,58 @@ test.describe('記憶體', () => {
     await context.close();
   });
 
+  test('三步驟長條面板依序排列，多檔案完整顯示、下載和二次確認移除', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A'));
+    const panel = page.locator('#companionPanel');
+    const files = panel.locator('#fileList li');
+    await expect(files).toHaveText('還沒有上傳');
+    const names = ['測試對話_export_2026-11-24 09_39_40.txt', '對話_' + 'abcdef'.repeat(17) + '.txt'];
+    for (const name of names) {
+      await panel.locator('#chatFile').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('測試內容') });
+      await expect(files.first().locator('.fname')).toHaveText(name);
+    }
+    await expect(files).toHaveCount(2);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), files.last().getByRole('button', { name: '下載 ' + names[0] }).click()
+    ]);
+    expect(download.suggestedFilename()).toBe(names[0]);
+    for (const [width, palette, tab] of [[1280, 'night', 'tabEv'], [912, 'peach', 'tabMem'], [761, 'lilac', 'tabEv'], [390, 'night', 'tabMem'], [320, 'berry', 'tabEv']]) {
+      await page.setViewportSize({ width, height: 950 });
+      await page.evaluate(p => document.documentElement.dataset.palette = p, palette);
+      await page.click('#' + tab);
+      const layout = await panel.evaluate(el => {
+        const rows = [...el.querySelectorAll('.flow-step')].map(n => n.getBoundingClientRect());
+        const bounds = el.getBoundingClientRect();
+        const controls = [...el.querySelectorAll('button, .file-btn, .file-meta span')];
+        return {
+          stacked: rows.length === 3 && rows[0].bottom <= rows[1].top && rows[1].bottom <= rows[2].top,
+          fits: bounds.right <= innerWidth && bounds.bottom - rows[2].bottom < 3 &&
+            [...el.querySelectorAll('.flow-step, .files li, .fname')].every(n => n.scrollWidth <= n.clientWidth + 1),
+          singleLine: controls.every(n => {
+            const text = document.createRange();
+            text.selectNodeContents(n.firstChild);
+            return text.getClientRects().length === 1;
+          }),
+          aligned: [...el.querySelectorAll('.file-btn, .flow-actions, #importHere')].every(n =>
+            Math.abs(n.getBoundingClientRect().right - rows[0].right) < 1)
+        };
+      });
+      expect(layout, String(width)).toEqual({ stacked: true, fits: true, singleLine: true, aligned: true });
+    }
+    const remove = files.first().getByRole('button', { name: '移除 ' + names[1] });
+    await remove.click();
+    await expect(remove).toHaveText('確定移除');
+    await expect(files).toHaveCount(2);
+    expect(await remove.evaluate(b => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await remove.click();
+    await expect(files).toHaveCount(1);
+    await page.reload();
+    await expect(files.locator('.fname')).toHaveText(names[0]);
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('WebMCP 讓瀏覽器 AI 直接讀取上傳檔、取得指令並匯入記憶體', async ({ browser }) => {
     const webMcpStub = () => {
       window.__webMcpTools = [];
