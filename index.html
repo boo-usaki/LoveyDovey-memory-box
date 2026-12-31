@@ -561,7 +561,11 @@ if (window.claude) {
       </ol>
     </div>
 
-    <div class="pending-bar" id="evPendingBar" role="alert" aria-live="assertive" hidden><span id="evPendingText"></span><button class="btn sm primary" type="button" id="evPendingGo">查看並處理</button></div>
+    <div class="pending-bar" id="evPendingBar" role="alert" aria-live="assertive" hidden>
+      <span id="evPendingText"></span>
+      <button class="btn sm" type="button" id="evReviewGo" hidden>繼續挑選</button>
+      <button class="btn sm primary" type="button" id="evPendingGo">查看並處理</button>
+    </div>
 
     <div class="list-head" id="listHead">
       <div class="list-title"><span class="latin" id="listLatin">Memories</span><span class="stats" id="stats"></span></div>
@@ -590,7 +594,7 @@ if (window.claude) {
       <div class="ev-review-list" id="eventReviewList"></div>
       <div class="row-actions">
         <button class="btn primary" id="confirmEventReview">匯入勾選的事件</button>
-        <button class="btn" id="cancelEventReview">取消這次匯入</button>
+        <button class="btn" id="cancelEventReview">清空待選清單</button>
       </div>
       <p class="result" id="eventReviewResult" role="status"></p>
     </div>
@@ -748,7 +752,7 @@ if (window.claude) {
           <div class="guide-choice"><strong>使用 Agent 桌面版程式時，可選擇以下兩種操作方式</strong><p><b>1.</b> 先在聊天視窗的內建瀏覽器打開記憶盒，把對話檔上傳到伴侶頁，再請 AI 讀取這個網頁，告訴它要整理哪位伴侶的「記憶體」或「事件」，它會在整理後直接寫進記憶盒。</p><p><b>2.</b> 先在聊天視窗的內建瀏覽器打開記憶盒，把對話檔上傳到伴侶頁，切換「記憶體」或「事件」膠囊來選擇今天要整理的東西。點擊【交給 AI 整理】的「複製指令」，並在聊天視窗內送出文字。AI 會從這個頁面讀取剛才上傳的對話檔，整理後直接寫進記憶盒。</p></div>
           <div class="guide-choice"><strong>AI 只能在聊天視窗回覆文字時</strong><p>不用把檔案上傳到記憶盒。按「複製指令」，把指令貼到聊天視窗並附上對話檔。AI 回覆後，按「貼上回覆」把整段貼回記憶盒。</p></div>
         </div>
-        <p class="hint">頁面會開啟事件確認畫面。勾選想保留的事件，有使用分類時也可以修改類別。按下確認後，只會匯入勾選的內容。</p></div></li>
+        <p class="hint">頁面會開啟事件確認畫面。每位伴侶各有一份待選清單，新事件會加在最後。關閉後按「繼續挑選」，先前的勾選和分類都會保留。確認後只匯入勾選的事件，未勾選的會從清單移除。</p></div></li>
       <li><div><b>在電腦下載備份</b>
         <p>打開左側「備份與搬移」，依序完成：</p>
         <ul class="guide-substeps">
@@ -1159,7 +1163,7 @@ let state = {
   companions: [],
   /* companions: [{ name, userName, mode, lastRound, lastDate, promptEdits, files: [{ id, name, size, uploadedAt }] }] */
   meta: { updatedAt: 0, clearedAt: 0 },
-  current: null, view: "todo", tab: "memory", saveOk: true, evp: { at: 0, data: null }, evr: { at: 0, data: null }
+  current: null, view: "todo", tab: "memory", saveOk: true
 };
 
 const OLD_DEFAULT_FORMAT = DEFAULT_FORMAT.replace(/^- /gm, "* ");
@@ -1186,14 +1190,13 @@ function load() {
       const data = JSON.parse(raw);
       if (Array.isArray(data.memories)) state.memories = data.memories;
       if (Array.isArray(data.events)) state.events = data.events;
-      if (data.evp && typeof data.evp === "object") state.evp = data.evp;
-      if (data.evr && typeof data.evr === "object") state.evr = data.evr;
       if (data.settings) state.settings = Object.assign(state.settings, migrate(data.settings));
       if (Array.isArray(data.companions)) state.companions = data.companions;
       if (data.meta) state.meta = Object.assign(state.meta, data.meta);
       /* Examples are no longer stored as data; clear any left from older versions. */
       state.memories = state.memories.filter(m => !m.example);
       state.companions = state.companions.filter(c => !c.example);
+      migrateEventQueues(data);
       spreadGlobals();
     }
   } catch (e) { state.saveOk = false; }
@@ -1214,7 +1217,7 @@ function spreadGlobals() {
 function save() {
   if (inClaudeViewer) return;   /* not the official site: never store anything */
   state.meta.updatedAt = Date.now();
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ memories: state.memories, events: state.events, evp: state.evp || null, evr: state.evr || null, settings: state.settings, companions: state.companions, meta: state.meta })); state.saveOk = true; }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ memories: state.memories, events: state.events, settings: state.settings, companions: state.companions, meta: state.meta })); state.saveOk = true; }
   catch (e) { state.saveOk = false; }
 }
 const fields = () => parseFormat(state.settings.format);
@@ -1257,10 +1260,10 @@ function promptCtx(name) {
 }
 
 function renderPendingBar() {
-  const p = typeof getPending === "function" ? getPending() : null, bar = $("evPendingBar");
-  const review = state.evr.data;
-  const owner = p ? p.companion : review?.items?.length ? review.companion : null;
-  bar.hidden = !owner || state.tab !== "event" || state.current !== owner;
+  const p = getPending(), bar = $("evPendingBar"), review = getReview();
+  bar.hidden = state.tab !== "event" || (!p && !review);
+  $("evReviewGo").hidden = !p || !review;
+  if (p && review) $("evReviewGo").textContent = `繼續挑選（${review.items.length}）`;
   if (bar.hidden) {
     $("evPendingText").textContent = "";
     return;
@@ -1843,8 +1846,10 @@ function migrateLegacyEventCodes() {
     if (String(item.category || "").toUpperCase() === "STY") item.category = "STORY";
     if (wasSty && item.slot && maps.get(name || item.companion)?.has(item.slot)) item.slot = maps.get(name || item.companion).get(item.slot);
   };
-  const pending = state.evp && state.evp.data;
-  if (pending) {
+  for (const rec of state.companions) {
+    for (const e of rec.eventReview?.items || []) fixItem(e, rec.name);
+    const pending = rec.eventOverflow;
+    if (!pending) continue;
     const wasSty = String(pending.cat || "").toUpperCase() === "STY";
     if (wasSty) {
       pending.cat = "STORY";
@@ -1861,8 +1866,6 @@ function migrateLegacyEventCodes() {
       }
     }
   }
-  const review = state.evr && state.evr.data;
-  if (review) (review.items || []).forEach(e => fixItem(e, e.companion || review.companion));
 }
 function isoDate(s) {
   const m = String(s || "").match(/(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/);
@@ -1876,9 +1879,23 @@ function addDays(iso, n) {
 }
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const liveEvents = () => state.events.filter(e => !e.deleted);
-/* Keep the "won't fit, what now?" question in the local state and backups. */
-const getPending = () => (state.evp && state.evp.data) || null;
-function setPending(p) { state.evp = { at: Date.now(), data: p ? JSON.parse(JSON.stringify(p)) : null }; }
+/* Older shelves and backups held one review and one overflow for the entire browser. */
+function migrateEventQueues(data) {
+  const review = data.evr?.data, pending = data.evp?.data;
+  if (review?.companion && Array.isArray(review.items) && review.items.length) {
+    const { companion, category, items } = review;
+    if (category) for (const e of items) e.fixedCategory = true;
+    companionRecord(companion).eventReview = { companion, items };
+  }
+  if (pending?.companion && pending.queue?.length) companionRecord(pending.companion).eventOverflow = pending;
+}
+const getReview = (name = state.current) => state.companions.find(c => c.name === name)?.eventReview || null;
+const getPending = (name = state.current) => state.companions.find(c => c.name === name)?.eventOverflow || null;
+function setPending(p, name = state.current) {
+  const rec = companionRecord(name);
+  if (p) rec.eventOverflow = JSON.parse(JSON.stringify(p));
+  else delete rec.eventOverflow;
+}
 function hashStr(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 function evCanonical(e) {
   const f = {}; for (const k of Object.keys(e.fields || {}).sort()) f[k] = evItems(e.fields[k]).join("\n");
@@ -2125,6 +2142,7 @@ function checkEventDates(groups, range) {
 }
 
 function advanceEventRanges(ctx) {
+  // A saved overflow from the single-list version may still use the old global range.
   if (ctx.globalRange) {
     const checks = Object.values((ctx.dateCheck || {}).byGroup || {}), safe = checks.length && checks.every(x => x.safe);
     if (!safe) return;
@@ -2136,7 +2154,7 @@ function advanceEventRanges(ctx) {
   for (const g of ctx.groups) {
     const key = g.companion + "\u0000" + g.cat, checked = (ctx.dateCheck.byGroup || {})[key];
     if (!checked || !checked.safe) continue;
-    const r = evRec(g.companion, g.cat);
+    const r = g.cat ? evRec(g.companion, g.cat) : eventRange(g.companion);
     if (r.to) { if (!r.from || r.from <= r.to) r.from = addDays(r.to, 1); r.to = ""; r.rangeAt = Date.now(); }
     else if (checked.max && (!r.from || r.from <= checked.max)) { r.from = addDays(checked.max, 1); r.rangeAt = Date.now(); }
   }
@@ -2236,26 +2254,48 @@ function reviewEventTexts(data) {
 function stageEventReview(text, companion, category) {
   const name = String(companion || state.current || "").trim();
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
-  if (state.evr.data?.items?.length) return { ok: false, error: `請先到${state.evr.data.companion}的「事件」頁按「繼續挑選」，處理上一批待確認的事件。` };
   const cats = visibleCats(name);
   if (!cats.length) return { ok: false, error: "請先到「記憶體格式與規則」設定事件類別。" };
-  const { items, error } = parseEventImport(text, category || cats[0].code);
+  const { items: incoming, error } = parseEventImport(text, category || cats[0].code);
   if (error) return { ok: false, error };
-  const valid = items.filter(e => e.keywords || Object.values(e.fields || {}).some(Boolean)).map(e => ({ ...e,
-    companion: name, cat: category || (useCodes() && knownCat(name, e.cat) ? e.cat : cats[0].code) }));
+  const valid = incoming.filter(e => e.keywords || Object.values(e.fields || {}).some(Boolean)).map(e => ({ ...e,
+    companion: name, fixedCategory: !!category, cat: category || (useCodes() && knownCat(name, e.cat) ? e.cat : cats[0].code) }));
   if (!valid.length) return { ok: false, error: "找不到事件。" };
-  state.evr = { at: Date.now(), data: { companion: name, category, items: valid } };
-  state.current = name; state.tab = "event"; save(); render(); openSheet("eventReviewSheet");
-  return { ok: true, needsReview: true, count: valid.length, items: valid.map(e => ({ category: e.cat, keywords: e.keywords })) };
+  const rec = companionRecord(name), previous = rec.eventReview?.items || [];
+  // A repeat delivery must not reselect a discarded suggestion or undo a category edit.
+  const seen = new Set(previous.map(evCanonical));
+  for (const e of previous) if (e.originalCat) seen.add(evCanonical({ ...e, cat: e.originalCat }));
+  const added = valid.filter(e => !seen.has(evCanonical(e)));
+  const items = previous.concat(added);
+  if (added.length) {
+    const old = rec.eventReview;
+    rec.eventReview = { companion: name, items };
+    save();
+    if (!state.saveOk) {
+      rec.eventReview = old;
+      return { ok: false, error: "瀏覽器無法儲存新事件，原有待選清單已保留。" };
+    }
+  }
+  state.current = name; state.tab = "event"; render(); openSheet("eventReviewSheet");
+  if (previous.length && added.length) {
+    const first = $("eventReviewList").children[previous.length];
+    first.querySelector("input").focus({ preventScroll: true });
+    first.scrollIntoView({ block: "start" });
+    if (!getPending(name)) $("eventReviewResult").textContent = `新增 ${added.length} 則，從第 ${previous.length + 1} 則開始。`;
+  } else if (!added.length && !getPending(name)) $("eventReviewResult").textContent = "這些事件都已在待選清單裡。";
+  return { ok: true, needsReview: true, count: items.length, appended: added.length,
+    items: added.map(e => ({ category: e.cat, keywords: e.keywords })) };
 }
 function renderEventReview() {
-  const data = (state.evr || {}).data, list = $("eventReviewList"), result = $("eventReviewResult");
+  const data = getReview(), list = $("eventReviewList"), result = $("eventReviewResult");
+  disarmAll();
   list.replaceChildren(); result.textContent = "";
   if (!data || !Array.isArray(data.items) || !data.items.length) {
     list.append(el("p", "muted", "目前沒有等待確認的事件。"));
     $("confirmEventReview").disabled = true; return;
   }
-  const cats = visibleCats(data.companion);
+  const cats = visibleCats(data.companion), blocked = !!getPending(data.companion);
+  if (blocked) result.textContent = "可以先挑選。請先回事件頁處理超出篇幅的內文，再匯入勾選的事件。";
   $("eventReviewTitle").textContent = `${data.companion}｜選擇要匯入的事件`;
   const picks = [], previews = [];
   const updateReview = () => {
@@ -2266,7 +2306,7 @@ function renderEventReview() {
     });
     const count = data.items.filter(e => e.selected !== false).length;
     $("eventReviewCount").textContent = `已選 ${count} / ${data.items.length} 則`;
-    $("confirmEventReview").disabled = count === 0;
+    $("confirmEventReview").disabled = blocked || count === 0;
   };
   data.items.forEach((e, i) => {
     const item = el("article", "ev-review-item"), row = el("div", "row-actions");
@@ -2279,10 +2319,10 @@ function renderEventReview() {
     previews.push(pre);
     if (useCodes()) {
       const select = el("select");
-      select.disabled = !!data.category;
+      select.disabled = !!e.fixedCategory;
       select.setAttribute("aria-label", `第 ${i + 1} 則分類`);
       cats.forEach(c => { const opt = el("option", null, catLabel(c)); opt.value = c.code; opt.selected = c.code === e.cat; select.append(opt); });
-      select.onchange = () => { e.cat = select.value; updateReview(); save(); };
+      select.onchange = () => { e.originalCat ??= e.cat; e.cat = select.value; updateReview(); save(); };
       row.append(select);
     }
     item.append(row, pre); list.append(item);
@@ -2293,19 +2333,26 @@ function renderEventReview() {
   };
   $("pickAllEvents").onclick = () => setAll(true);
   $("unpickAllEvents").onclick = () => setAll(false);
+  $("confirmEventReview").onclick = () => confirmEventReview(data);
+  armButton($("cancelEventReview"), "清空待選清單", "再按一次確認清空", () => {
+    const rec = companionRecord(data.companion);
+    if (rec.eventReview !== data) return;
+    delete rec.eventReview;
+    save(); closeSheets(); renderPendingBar(); toast(`已清空${data.companion}的待選清單`);
+  });
   updateReview();
 }
-function confirmEventReview() {
-  const data = (state.evr || {}).data;
-  if (!data || !Array.isArray(data.items) || !data.items.length) return;
+function confirmEventReview(data) {
+  const rec = companionRecord(data.companion);
+  if (rec.eventReview !== data) return;
   const selected = data.items.filter(e => e.selected !== false);
   if (!selected.length) return;
   const payload = selected.map(e => ({ companion: data.companion, category: e.cat, date: e.date, keywords: e.keywords, fields: e.fields,
     ...(typeof e.transferred === "boolean" ? { transferred: e.transferred } : {}) }));
-  const review = state.evr;
-  state.evr = { at: 0, data: null }; save();
-  const r = importEventsCore(JSON.stringify(payload), data.companion, data.category, { allowMixed: !data.category, confirmed: true, globalRange: !data.category });
-  if (!r.ok) { state.evr = review; save(); renderEventReview(); $("eventReviewResult").textContent = r.error; return; }
+  // finishPlacing saves the removal and the imported items together.
+  delete rec.eventReview;
+  const r = importEventsCore(payload, data.companion, null, { allowMixed: true, confirmed: true, reviewItems: selected });
+  if (!r.ok) { rec.eventReview = data; renderEventReview(); $("eventReviewResult").textContent = r.error; return; }
   closeSheets();
   if (!r.pending) toast(`已確認並匯入 ${r.added} 段內文`);
 }
@@ -2317,33 +2364,39 @@ function importEventsCore(text, companion, code, opts) {
   code = code ? canonicalEventCode(code) : code;
   const name = String(companion || state.current || "").trim();
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
-  const pend = getPending();
-  if (pend) return { ok: false, error: `還有一段「${pend.queue[0].keywords || "事件"}」在等妳決定要放進 ${pend.companion} 的 ${slotDisplayTitle(pend.cat, { no: pend.slotNo })} 內文，還是新增一篇事件。先處理完再匯入。`, pending: pendingInfo(pend) };
   if (code && !knownCat(name, code)) return { ok: false, error: `沒有「${code}」這個事件類別，請先在「事件格式」的清單加上它。` };
   if (!opts.confirmed && (!code || opts.review)) return stageEventReview(text, name, code);
+  const pend = getPending(name);
+  if (pend) return { ok: false, error: `請先到${name}的事件頁處理「${pend.queue[0].keywords || "事件"}」的篇幅，再匯入。`, pending: pendingInfo(pend) };
   const target = code || catOf(name).code;
   const { items, error } = parseEventImport(text, target);
   if (error) return { ok: false, error };
   const valid = items.filter(e => e.keywords || Object.values(e.fields).some(Boolean));
   if (!valid.length) return { ok: false, error: "找不到事件。" };
   const otherNames = new Set(), otherCats = new Set();
-  const groups = new Map();
-  for (const e of valid) {
+  // Placement uses the chosen category. Date progress follows the scope of each request.
+  const groups = new Map(), progress = new Map();
+  for (const [i, e] of valid.entries()) {
     let comp = name, cat = target;
     if (opts.allowMixed) { comp = e.companion || name; cat = knownCat(comp, e.cat) ? e.cat : target; }
     else { if (e.companion && e.companion !== name) otherNames.add(e.companion); if (e.cat && e.cat !== target) otherCats.add(e.cat); }
-    const k = comp + "\u0000" + cat; if (!groups.has(k)) groups.set(k, []); groups.get(k).push({ ...e, companion: comp, cat });
+    const k = comp + "\u0000" + cat;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ ...e, companion: comp, cat });
+    const scope = opts.reviewItems ? (opts.reviewItems[i].fixedCategory ? cat : "") : (opts.globalRange ? "" : cat);
+    const key = comp + "\u0000" + scope;
+    if (!progress.has(key)) progress.set(key, []);
+    progress.get(key).push({ ...e, companion: comp, cat: scope });
   }
   const queue = [], range = {};
-  for (const [k, list] of groups) {
-    list.sort(byEventDate);
-    queue.push(...list);
-    const r = opts.globalRange ? eventRange(list[0].companion) : peekEv(list[0].companion, list[0].cat);
+  for (const list of groups.values()) queue.push(...list.sort(byEventDate));
+  for (const [k, list] of progress) {
+    const r = list[0].cat ? peekEv(list[0].companion, list[0].cat) : eventRange(list[0].companion);
     range[k] = { from: r.from || "", to: r.to || "" };
   }
-  const dateCheck = checkEventDates(groups, range);
-  const ctx = { touched: [], added: 0, dupes: 0, similar: 0, range, dateCheck, groups: [...groups.values()].map(l => ({ companion: l[0].companion, cat: l[0].cat })),
-    globalRange: opts.globalRange ? name : "" };
+  const dateCheck = checkEventDates(progress, range);
+  const ctx = { touched: [], added: 0, dupes: 0, similar: 0, range, dateCheck,
+    groups: [...progress.values()].map(l => ({ companion: l[0].companion, cat: l[0].cat })) };
   const moved = [];
   if (otherNames.size) moved.push(`回覆裡寫的伴侶是「${[...otherNames].join("、")}」，已照目前選的放進 ${name}`);
   if (otherCats.size) moved.push(`回覆裡寫的類別是 ${[...otherCats].join("、")}，已照目前選的放進 ${catByCode(target).name}`);
@@ -2365,11 +2418,11 @@ function strictEventBlock(text) {
   if (at < 0) return null;
   return parseEventBlocks(lines.slice(at).join("\n"))[0] || null;
 }
-function resolveEventOverflow(choice, text) {
-  const p = getPending(); if (!p) return { ok: false, error: "目前沒有等待決定的事件。" };
+function resolveEventOverflow(choice, text, name = state.current) {
+  const p = getPending(name); if (!p) return { ok: false, error: "目前沒有等待決定的事件。" };
   const e = p.queue[0];
   if (choice === "cancel") {
-    setPending(null); save(); render(); toast("已取消剩下這批事件");
+    setPending(null, name); save(); render(); toast("已取消剩下這批事件");
     return { ok: true, added: 0, pending: null };
   }
   if (choice === "fit") {
@@ -2392,6 +2445,7 @@ function resolveEventOverflow(choice, text) {
   const ctx = { touched: [], added: 0, dupes: 0, similar: 0, range: p.range || {}, dateCheck: p.dateCheck || { byGroup: {} }, groups: p.groups || [], globalRange: p.globalRange || "" };
   const closed = choice === "new" ? slotDisplayTitle(p.cat, { no: p.slotNo }) : "";
   const next = placeQueue(p.queue, ctx);
+  state.current = name;
   finishPlacing(ctx, next);
   if (closed && !next) toast(`開了新的一欄；記得把卿卿我我裡 ${closed} 的小標改成結束日期`);
   return { ok: true, added: ctx.added, pending: pendingInfo(next) };
@@ -2416,6 +2470,9 @@ function buildEventPrompt(name, code) {
   const done = liveEvents().filter(e => e.companion === comp && (allCats || e.cat === cat.code)).sort((a, b) => (a.date || "") < (b.date || "") ? -1 : 1);
   const pick = (r.from || r.to) ? done.filter(e => near(e.date)) : done.slice(-40);
   const existing = pick.slice(-60).map(e => `${slashDate(e.date) || "日期不明"}｜${e.keywords}｜${snippet(e)}`);
+  const waiting = [...(getPending(comp)?.queue || []), ...(getReview(comp)?.items || [])]
+    .filter(e => (allCats || e.cat === cat.code) && near(e.date)).slice(-60)
+    .map(e => `- ${slashDate(e.date) || "日期不明"}｜${e.keywords}｜${snippet(e)}`);
   const records = allCats ? Object.values((state.companions.find(x => x.name === comp) || {}).ev || {}) : [r];
   for (const rec of records) for (const sl of (rec.slots || [])) for (const b of parseEventBlocks(sl.base || "")) existing.push(`${slashDate(isoDate(b.fields["時間"] || "")) || "日期不明"}｜${b.keywords}｜${snippet(b)}（卿卿我我裡原有）`);
   const kind = useCodes() ? `${cat.code}｜${cat.name}` : cat.name;
@@ -2480,6 +2537,7 @@ function buildEventPrompt(name, code) {
     ...fmt.fields.map(f => `- ${fill(f.label)}${fieldGuide(f)}`),
     "",
     ...(existing.length ? ["【已經整理過的事件】（對話日期｜關鍵字｜開頭）", "以下事件已收錄；本次接續整理其他事件，以內容判斷是否為同一件事。", ...existing.map(x => "- " + x), ""] : []),
+    ...(waiting.length ? ["【待確認的事件】", "以下事件已整理，尚未正式匯入。請接續整理其他事件，避免重複。", ...waiting, ""] : []),
     ...preview,
     "【輸出格式】",
     "以下欄位供記憶盒辨識與整理資料使用：",
@@ -2779,7 +2837,7 @@ window.memoryShelf = {
       "addCompanion(name, userName?) → 新增伴侶",
       "eventPrompt(companion, category?) → 這位伴侶的事件整理與分類指令；指定 category 時只整理該類",
       "setEventRange(companion, category, from, to) → 設定事件的整理日期範圍（YYYY-MM-DD，to 可留空）",
-      "pendingEvent() → 目前等使用者決定的那一則（沒有就是 null）",
+      "pendingEvent(companion?) → 指定伴侶待處理的篇幅問題，省略名字時查目前伴侶",
       "importEvents(jsonOrText, companion?, category?) → 未指定 category 時先讓使用者確認每段內文的分類；指定時直接寫入該類。回傳 pending 代表下一段內文放不下，要先問使用者",
       'resolveEventOverflow("fit", 改短的文字) 或 resolveEventOverflow("new") → 照使用者的選擇放進這篇或新增一篇事件',
       "events(companion, category?) → 每篇事件與其中各段內文"
@@ -2789,7 +2847,8 @@ window.memoryShelf = {
     return companions().map(c => {
       const r = state.companions.find(x => x.name === c.name) || {};
       return { name: c.name, userName: r.userName || "", mode: r.mode || "rounds", lastRound: r.lastRound || 0, lastDate: r.lastDate || "",
-        memories: c.todo + c.done, files: (r.files || []).map(f => ({ id: f.id, name: f.name, uploadedAt: f.uploadedAt })) };
+        memories: c.todo + c.done, reviewCount: r.eventReview?.items.length || 0, hasOverflow: !!r.eventOverflow,
+        files: (r.files || []).map(f => ({ id: f.id, name: f.name, uploadedAt: f.uploadedAt })) };
     });
   },
   prompt(companion) { return currentPrompt(companion || state.current); },
@@ -2818,8 +2877,8 @@ window.memoryShelf = {
     save(); render(); return { companion: n, category: code || null, from: r.from, to: r.to };
   },
   importEvents(data, companion, category, opts) { return importEventsCore(data, companion || state.current || "", category ? canonicalEventCode(category) : undefined, opts); },
-  pendingEvent() { return pendingInfo(getPending()); },
-  resolveEventOverflow(choice, text) { return resolveEventOverflow(choice, text); },
+  pendingEvent(companion) { return pendingInfo(getPending(companion)); },
+  resolveEventOverflow(choice, text, companion) { return resolveEventOverflow(choice, text, companion); },
   events(companion, category) {
     const n = companion || state.current, code = category ? canonicalEventCode(category) : catOf(n).code, r = peekEv(n, code);
     return r.slots.map(s => ({ title: slotTitle(code, s), subtitle: slotSubtitle(s), closed: !!s.closed, used: charCount(slotBody(n, code, s)), limit: slotLimit(),
@@ -2922,7 +2981,7 @@ async function registerMemoryShelfWebMcp() {
     },
     {
       name: "memory_shelf_import_events",
-      description: "把事件送進頁面讓使用者勾選，確認後才匯入。指定分類時固定使用該類。",
+      description: "將新事件追加到這位伴侶的待選清單，保留原有勾選與分類。使用者確認後才匯入。指定分類只固定這次新增的事件。",
       inputSchema: {
         ...objectInput({
           companion: companionInput,
@@ -2936,12 +2995,12 @@ async function registerMemoryShelfWebMcp() {
     },
     {
       name: "memory_shelf_pending_event",
-      description: "查看目前是否有事件分類或篇幅處理正在等待使用者決定。",
-      inputSchema: objectInput({}),
+      description: "查看指定伴侶的待選清單筆數及篇幅問題，省略時查目前顯示的伴侶。",
+      inputSchema: objectInput({ companion: companionInput }),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
-      execute: safely(() => {
-        const review = state.evr.data;
-        return ok({ pending: window.memoryShelf.pendingEvent(), review: review?.items?.length
+      execute: safely(({ companion }) => {
+        const review = getReview(companion);
+        return ok({ pending: window.memoryShelf.pendingEvent(companion), review: review?.items?.length
           ? { companion: review.companion, count: review.items.length, selected: review.items.filter(e => e.selected !== false).length } : null });
       })
     },
@@ -2950,13 +3009,14 @@ async function registerMemoryShelfWebMcp() {
       description: "依使用者決定處理放不下的事件：fit 使用精簡後文字，new 新增一篇事件。",
       inputSchema: {
         ...objectInput({
+          companion: companionInput,
           choice: { type: "string", enum: ["fit", "new"] },
           text: { type: "string", description: "choice 為 fit 時的精簡後事件文字" }
         }),
         required: ["choice"]
       },
       annotations: { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true },
-      execute: safely(({ choice, text }) => window.memoryShelf.resolveEventOverflow(choice, text))
+      execute: safely(({ choice, text, companion }) => window.memoryShelf.resolveEventOverflow(choice, text, companion))
     },
     {
       name: "memory_shelf_events",
@@ -3020,8 +3080,6 @@ document.addEventListener("keydown", e => {
 });
 
 $("doImport").onclick = () => importText($("importText").value);
-$("confirmEventReview").onclick = confirmEventReview;
-$("cancelEventReview").onclick = () => { state.evr = { at: 0, data: null }; save(); closeSheets(); renderPendingBar(); toast("已取消這次事件匯入"); };
 $("tabMem").onclick = () => { if (state.tab === "memory") return; state.tab = "memory"; disarmAll(); render(); };
 $("tabEv").onclick = () => { if (state.tab === "event") return; state.tab = "event"; disarmAll(); render(); };
 ["evFrom", "evTo"].forEach(id => $(id).addEventListener("change", () => {
@@ -3084,10 +3142,10 @@ $("copyCompanionPrompt").onclick = e => {
   if (state.tab === "event" && state.current && rangeBad(state.current)) { toast("整理範圍的「從」比「到」還晚，請先改一下"); return; }
   copyText(panelPrompt(), e.currentTarget, "複製指令");
 };
+$("evReviewGo").onclick = () => openSheet("eventReviewSheet");
 $("evPendingGo").onclick = () => {
   const p = getPending();
-  if (!p && state.evr.data?.items?.length) {
-    state.current = state.evr.data.companion; state.tab = "event"; render();
+  if (!p && getReview()) {
     openSheet("eventReviewSheet"); return;
   }
   if (!p) return;
@@ -3116,7 +3174,7 @@ $("resetFormat").onclick = () => { $("formatText").value = DEFAULT_FORMAT; onSet
 
 const backupJSON = () => JSON.stringify({ app: "companion-memory-shelf", version: 2, exportedAt: new Date().toISOString(),
   memories: state.memories, events: state.events, companions: state.companions.map(c => { const x = JSON.parse(JSON.stringify(c)); x.files = []; return x; }),
-  settings: state.settings, evp: state.evp || null, evr: state.evr || null }, null, 2);
+  settings: state.settings }, null, 2);
 /* Restoring replaces the local shelf. Uploaded chat files stay only on the device where they were uploaded. */
 async function restoreBackup(text) {
   let data;
@@ -3132,8 +3190,10 @@ async function restoreBackup(text) {
     state.companions = data.companions.map(c => { const ids = new Set((c.files || []).map(f => f.id)); c.files = (c.files || []).concat((files.get(c.name) || []).filter(f => !ids.has(f.id))); return c; });
   }
   if (data.settings) state.settings = Object.assign(state.settings, migrate(data.settings));
-  state.evp = { at: now, data: data.evp && data.evp.data ? data.evp.data : null };
-  state.evr = { at: now, data: data.evr && data.evr.data ? data.evr.data : null };
+  if (!Array.isArray(data.companions)) for (const c of state.companions) {
+    delete c.eventReview; delete c.eventOverflow;
+  }
+  migrateEventQueues(data);
   migrateLegacyEventCodes(); evSet();
   save(); render();
   return `已復原：${state.memories.length} 則記憶體、${liveEvents().length} 段事件內文。`;
@@ -3234,8 +3294,11 @@ $("cancelClear").onclick = closeClearConfirm;
 $("confirmClear").onclick = async () => {
   closeClearConfirm();
   state.meta.clearedAt = Date.now();
-  state.memories = []; state.events = []; setPending(null); state.evr = { at: 0, data: null };
-  state.companions.forEach(c => { c.lastRound = 0; c.lastDate = ""; c.ev = {}; c.eventRange = { from: "", to: "", rangeAt: Date.now() }; }); save(); render();
+  state.memories = []; state.events = [];
+  state.companions.forEach(c => {
+    delete c.eventReview; delete c.eventOverflow;
+    c.lastRound = 0; c.lastDate = ""; c.ev = {}; c.eventRange = { from: "", to: "", rangeAt: Date.now() };
+  }); save(); render();
   $("backupResult").textContent = "已清除全部記憶體和事件，整理進度也歸零了。";
 };
 

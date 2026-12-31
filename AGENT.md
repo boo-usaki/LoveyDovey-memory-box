@@ -74,12 +74,12 @@
 1. WebMCP 呼叫 `memory_shelf_set_event_range`；或用 `memoryShelf.setEventRange("伴侶名字", "", "2026-02-01", "2026-02-20")` 設定日期範圍（「到」可以留空）
 2. WebMCP 呼叫 `memory_shelf_event_prompt`；或用 `memoryShelf.eventPrompt("伴侶名字")` 取得事件整理與分類指令 —— 以這份為準
 3. 呼叫 `memory_shelf_read_file` 分段讀對話檔；或用 `await memoryShelf.readFile("伴侶名字")` 讀取，照指令整理成 JSON 陣列；指令若要求先試整理一段，先在對話中顯示預覽並等使用者確認，不要先寫入
-4. WebMCP 呼叫 `memory_shelf_import_events`，或用 `memoryShelf.importEvents(JSON, "伴侶名字")` 送進事件確認畫面。**先停下來讓使用者勾選要保留的事件，並視需要修改分類**。頁面會依勾選和分類即時預覽編號，按「匯入勾選的事件」後才正式寫入。若使用者關閉視窗，回到該伴侶的「事件」頁，在三步驟面板下方按「繼續挑選」即可接回原批次。
+4. WebMCP 呼叫 `memory_shelf_import_events`，或用 `memoryShelf.importEvents(JSON, "伴侶名字")` 把新事件追加到這位伴侶的待選清單。只送新內容，原有勾選與分類會保留。使用者要求繼續整理時，可以直接追加，不必先處理舊清單。**由使用者勾選、修改分類並決定何時匯入**。頁面會即時預覽編號，按「匯入勾選的事件」後才正式寫入。關閉視窗後可在該伴侶的「事件」頁按「繼續挑選」。
 5. 使用者有設定字數上限，而且確認後出現 `pending` 時，代表下一段超過每段內文的字數上限，或目前這篇事件的內文放不下。依畫面或 `pending.ask` 處理，不要自己決定：
    - 改短一點放進這篇：照 `pending.room` 的字數把那段內文精簡，呼叫 `memoryShelf.resolveEventOverflow("fit", 精簡後的文字)`（第一行保留標題行）
    - 新增一篇事件：呼叫 `memoryShelf.resolveEventOverflow("new")`（`pending.canOpenNew` 是 false 時，代表內容必須改短）
    回傳如果又有 `pending`，就再問一次
-6. `memoryShelf.events("伴侶名字", "FIR")` 查看結果；`memoryShelf.pendingEvent()` 可以查目前有沒有在等使用者決定的事件
+6. `memoryShelf.events("伴侶名字", "FIR")` 查看結果。用 `memory_shelf_pending_event` 指定 `companion` 查詢待選數量和篇幅問題。`memoryShelf.pendingEvent("伴侶名字")` 可查篇幅問題。處理篇幅時，WebMCP 可指定 `companion`，或將名字放在 `memoryShelf.resolveEventOverflow` 的第三個參數，省略時使用目前頁面的伴侶。
 
 事件 JSON 的格式：
 
