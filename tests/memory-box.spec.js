@@ -8,6 +8,7 @@ const PAGE = pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const OFFICIAL = 'https://boo-usaki.github.io/LoveyDovey-memory-box/';
 const OLD_SYNC_KEY = 'companion-memory-shelf.sync';
 const BACKUP_PASSWORD = '只給自己的密碼123';
+const EVENT_GOAL = '【整理目標】\n即使過了很久，測試伴侶A依然記得與測試使用者A之間那些特別重要的事情。從對話中挑選值得長期保留的經歷、約定與資訊，讓日後提起這件事時，仍然知道當時發生了什麼、有哪些重要細節，以及這件事對彼此的意義。';
 
 const MEM = (from, title) => ({
   companion: '測試伴侶A', rounds: `${from}-${from + 9}`, title,
@@ -343,7 +344,9 @@ test.describe('事件', () => {
     await page.fill('#evBodyFormat', '[第幾篇-之幾] 關鍵字\n內容：');
     await page.waitForTimeout(450);
     const plainPrompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
-    expect(plainPrompt).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情。\n');
+    expect(plainPrompt).toContain(EVENT_GOAL);
+    expect(plainPrompt).toContain('【規則】\n1. 一件事寫成一則');
+    expect(plainPrompt).not.toContain('依事件的性質選擇適合的類別');
     expect(plainPrompt).not.toContain('category 固定寫');
     expect(plainPrompt).not.toContain('這次只整理「事件」這一類');
     expect(plainPrompt).not.toContain('使用對話的現實時間');
@@ -377,10 +380,13 @@ test.describe('事件', () => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
     const prompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
-    expect(prompt).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情，依事件的性質選擇適合的類別。\n');
+    expect(prompt).toContain(EVENT_GOAL + '\n\n【這次整理】');
+    expect(prompt).toContain('【規則】\n1. 依事件的性質選擇適合的類別。\n');
     expect(prompt).toContain('沒有符合的事件時輸出 []');
     const single = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A', 'DIA'));
-    expect(single).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情。\n');
+    expect(single).toContain(EVENT_GOAL);
+    expect(single).toContain('【規則】\n1. 一件事寫成一則');
+    expect(single).not.toContain('依事件的性質選擇適合的類別');
     expect(single).toContain('category：固定填「DIA」');
     expect(prompt).toContain('【這次整理】');
     expect(prompt).toContain('對話裡真的出現、之後能觸發這段內文的字詞');
