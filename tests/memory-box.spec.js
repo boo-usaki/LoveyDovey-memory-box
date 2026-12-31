@@ -771,7 +771,7 @@ test.describe('事件', () => {
     await expect(page.locator('#evPendingBar')).toBeHidden();
     expect((await codes()).some(c => c.startsWith('FIR-02-01'))).toBe(true);
 
-    // 單則超過上限：只能改短
+    // 單則超過上限，仍可選擇改短
     r = await page.evaluate(ev => memoryShelf.importEvents(JSON.stringify([ev]), '測試伴侶A', 'FIR'), EV('超長', '2026-02-20', 120));
     expect(r.pending.canOpenNew).toBe(false);
     r = await page.evaluate(() => memoryShelf.resolveEventOverflow('fit', '[FIR-02-99] 超長\n時間：2026/02/20 晚上\n地點：家裡\n細節：\n- 改短後的內容'));
@@ -779,6 +779,97 @@ test.describe('事件', () => {
     expect(r.pending).toBeFalsy();
     const last = await page.evaluate(() => { const s = memoryShelf.events('測試伴侶A', 'FIR'); const it = s[s.length - 1].items; return it[it.length - 1]; });
     expect(last.text).toContain('改短後的內容');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('保留原文匯入只放行一段，含分隔線剛好 2000 字，後一段仍須選擇', async ({ browser }) => {
+    const { context, page } = await openDevice(browser, { viewport: { width: 390, height: 844 }, mobile: true });
+    const name = '測試伴侶A';
+    const expected = await page.evaluate(({ name, events }) => {
+      memoryShelf.addCompanion(name);
+      evSet().slotLimit = '2000';
+      evRec(name, 'FIR').slots = [{ no: 1, base: '字'.repeat(1638), hw: 6, closed: false }];
+      const format = e => eventText({ ...e, companion: name, cat: 'FIR', slot: 1, idx: 7 });
+      for (const e of events) e.fields.細節[0] += '字'.repeat(355 - charCount(format(e)));
+      memoryShelf.importEvents(events, name);
+      return format(events[0]);
+    }, { name, events: [EV('第一段', '2026-03-01'), EV('第二段', '2026-03-02')] });
+    await page.click('#confirmEventReview');
+    await page.reload();
+    await page.click('#tabEv');
+    const card = page.locator('#evOverflowCard');
+    const keep = card.getByRole('button', { name: '保留原文匯入' });
+    await expect(keep).toBeVisible();
+    expect(await page.evaluate(() => memoryShelf.pendingEvent())).toMatchObject({ need: 355, canKeep: true, canOpenNew: false });
+    await card.getByRole('button', { name: '改短', exact: true }).click();
+    await expect(card.locator('textarea')).toHaveValue(expected);
+    await expect(card.getByText('使用改短版本')).toBeDisabled();
+    await card.locator('textarea').fill(expected + '改');
+    await expect(keep).toBeHidden();
+    await card.locator('textarea').fill(expected);
+    expect(await card.evaluate(c => c.scrollWidth <= c.clientWidth)).toBe(true);
+    await keep.click();
+    const slots = () => page.evaluate(n => memoryShelf.events(n, 'FIR'), name);
+    expect(await slots()).toMatchObject([{ used: 2000, closed: false, items: [{ code: 'FIR-01-07', text: expected }] }]);
+    expect(await page.evaluate(() => memoryShelf.pendingEvent())).toMatchObject({ keywords: '第二段', canKeep: false, canOpenNew: true });
+    await expect(keep).toHaveCount(0);
+    await card.getByText('新增一篇事件').click();
+    expect(await slots()).toMatchObject([{ used: 2000, closed: true }, { used: 355, items: [{ code: 'FIR-02-01' }] }]);
+    expect(await page.evaluate(() => memoryShelf.pendingEvent())).toBeNull();
+    expect(await page.evaluate(() => memoryShelf.eventPrompt())).toContain('每段內文控制在 350 字以內');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('保留原文不改自訂上限，總字數不限時逐段確認，不能把精簡稿當作原文', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const result = await page.evaluate(events => {
+      const name = '測試伴侶A';
+      memoryShelf.addCompanion(name);
+      Object.assign(evSet(), { itemLimit: '80', slotLimit: '' });
+      memoryShelf.importEvents(events, name, 'FIR');
+      const first = memoryShelf.resolveEventOverflow('keep', '不應寫入');
+      const before = memoryShelf.events(name, 'FIR');
+      const second = memoryShelf.resolveEventOverflow('keep');
+      return { first, before, second, limit: itemLimit(), from: evRec(name, 'FIR').from };
+    }, [EV('甲', '2026-03-01', 20), EV('乙', '2026-03-02', 20)]);
+    expect(result.first).toMatchObject({ added: 1, pending: { keywords: '乙', canKeep: true, room: 80 } });
+    expect(result.before[0].items[0].text).toContain('細節句子。'.repeat(20));
+    expect(result.second).toMatchObject({ added: 1, pending: null });
+    expect(result.limit).toBe(80);
+    expect(result.from).toBe('2026-03-03');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('保留原文重新核對容量，多一字拒絕，連新篇也放不下時不關篇、不占號', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const result = await page.evaluate(ev => {
+      const name = '測試伴侶A';
+      memoryShelf.addCompanion(name);
+      const size = charCount(eventText({ ...ev, companion: name, cat: 'FIR', slot: 1, idx: 1 }));
+      evRec(name, 'FIR').slots = [{ no: 1, base: '字'.repeat(2000 - size - 7), closed: false }];
+      evSet().slotLimit = '2000';
+      const first = memoryShelf.importEvents([ev], name, 'FIR').pending;
+      evSet().slotLimit = '1999';
+      const overflow = memoryShelf.pendingEvent();
+      const reject = memoryShelf.resolveEventOverflow('keep');
+      evSet().slotLimit = String(size - 1);
+      const blocked = memoryShelf.pendingEvent();
+      const noNew = memoryShelf.resolveEventOverflow('new');
+      render();
+      return { first, overflow, reject, blocked, noNew, slots: memoryShelf.events(name, 'FIR') };
+    }, EV('太長', '2026-03-01', 90));
+    expect(result.first.canKeep).toBe(true);
+    expect(result.overflow).toMatchObject({ canKeep: false, canOpenNew: true });
+    expect(result.reject.ok).toBe(false);
+    expect(result.blocked).toMatchObject({ canKeep: false, canOpenNew: false });
+    expect(result.noNew.ok).toBe(false);
+    expect(result.slots).toMatchObject([{ closed: false, items: [] }]);
+    const card = page.locator('#evOverflowCard');
+    await expect(card.getByRole('button')).toHaveCount(1);
+    await expect(card.getByText('改短', { exact: true })).toBeVisible();
     expect(page.errors).toEqual([]);
     await context.close();
   });

@@ -1315,9 +1315,7 @@ function renderPendingBar() {
     return;
   }
   $("evPendingGo").textContent = state.view === "todo" ? "查看並處理" : "前往處理";
-  $("evPendingText").textContent = p.reason === "item"
-    ? `${p.companion} 的「${catByCode(p.cat).name}」還有一段「${p.queue[0].keywords || "事件"}」超過每段內文的字數上限，改短後才能繼續匯入。`
-    : `${p.companion} 的「${catByCode(p.cat).name}」還有一段「${p.queue[0].keywords || "事件"}」在等妳決定（放進 ${slotDisplayTitle(p.cat, { no: p.slotNo })} 的內文，或新增一篇事件），處理完才能再匯入。`;
+  $("evPendingText").textContent = `${p.companion} 的「${catByCode(p.cat).name}」還有一段「${p.queue[0].keywords || "事件"}」在等妳決定怎麼處理篇幅，處理完就能繼續匯入。`;
 }
 function render() {
   const list = companions();
@@ -2287,7 +2285,7 @@ const slotRoom = (lim, used) => lim == null ? null : (used ? Math.max(0, lim - u
 
 /* Place small events one by one. Stops and asks when the next one would overflow the column,
    including when a single event is longer than a whole column. */
-function placeQueue(queue, ctx) {
+function placeQueue(queue, ctx, keepOriginal = null) {
   const lim = slotLimit(), perItem = itemLimit();
   while (queue.length) {
     const e = queue[0], comp = e.companion, cat = e.cat, r = evRec(comp, cat);
@@ -2301,7 +2299,8 @@ function placeQueue(queue, ctx) {
     const probe = { ...e, slot: slot.no, idx: nextIdx(comp, cat, slot) };
     const used = charCount(slotBody(comp, cat, slot)), need = charCount(eventText(probe));
     const room = slotRoom(lim, used);
-    if (perItem != null && need > perItem) return { reason: "item", companion: comp, cat, slotNo: slot.no, room, max: perItem, need, empty: !used, queue, groups: ctx.groups, range: ctx.range, dateCheck: ctx.dateCheck, globalRange: ctx.globalRange };
+    // A one-time exception belongs only to this object, never to the next item or the whole slot.
+    if (e !== keepOriginal && perItem != null && need > perItem) return { reason: "item", companion: comp, cat, slotNo: slot.no, room, max: perItem, need, empty: !used, queue, groups: ctx.groups, range: ctx.range, dateCheck: ctx.dateCheck, globalRange: ctx.globalRange };
     if (room != null && need > room) return { reason: "slot", companion: comp, cat, slotNo: slot.no, room, max: room, need, empty: !used, queue, groups: ctx.groups, range: ctx.range, dateCheck: ctx.dateCheck, globalRange: ctx.globalRange };
     if (!slot.start) slot.start = e.date || todayIso();
     const ne = { id, companion: comp, cat, slot: slot.no, idx: probe.idx, keywords: e.keywords, date: e.date || "", fields: e.fields,
@@ -2331,16 +2330,41 @@ function finishPlacing(ctx, pending) {
   if (dc.mismatch) notes.push(`${dc.mismatch} 則 date 和「時間」欄的日期不一致，整理進度沒有往後移`);
   if (ctx.moved) notes.push(ctx.moved);
   ctx.notes = notes;
-  if (pending) toast(`${n ? `匯入 ${n} 段，` : ""}下一段內文放不下，請選擇怎麼處理`);
+  if (pending) toast(`${n ? `匯入 ${n} 段，` : ""}下一段內文的篇幅需要妳確認`);
   else toast(`匯入 ${n} 段內文` + (notes.length ? "（" + notes.join("；") + "）" : ""));
 }
-const pendingInfo = p => p ? { companion: p.companion, category: p.cat, column: p.slotNo ? slotDisplayTitle(p.cat, { no: p.slotNo }) : "", room: p.reason === "item" ? p.max : p.room, need: p.need,
-  keywords: p.queue[0].keywords, waiting: p.queue.length - 1, canOpenNew: p.reason !== "item" && !p.empty,
-  ask: p.reason === "item"
-    ? `「${p.queue[0].keywords}」有 ${p.need} 字，超過每段內文的字數上限 ${p.max} 字，只能先改短。請先問使用者要怎麼精簡，再呼叫 resolveEventOverflow("fit", 改短的文字)。`
-    : p.empty
-    ? `「${p.queue[0].keywords}」有 ${p.need} 字，比一篇事件的總字數上限 ${p.room} 字還長，只能改短。請先問使用者要怎麼精簡，再呼叫 resolveEventOverflow("fit", 改短的文字)。`
-    : `「${p.queue[0].keywords}」有 ${p.need} 字，但 ${slotDisplayTitle(p.cat, { no: p.slotNo })} 的內文只剩 ${p.room} 字。請先問使用者：要改短一點放進這篇（resolveEventOverflow("fit", 改短的文字)），還是新增一篇事件（resolveEventOverflow("new")）？` } : null;
+// Recheck saved pending events against the live format, numbering and remaining capacity.
+function overflowOptions(p) {
+  const { companion: name, cat, queue: [e] } = p, r = peekEv(name, cat);
+  const slot = r.slots.find(s => !s.closed) || { no: nextSlotNo(r) };
+  const idx = nextIdx(name, cat, slot);
+  const text = eventText({ ...e, slot: slot.no, idx }), need = charCount(text);
+  const limit = slotLimit(), perItem = itemLimit(), used = charCount(slotBody(name, cat, slot));
+  const room = slotRoom(limit, used), canKeep = room == null || need <= room;
+  const itemTooLong = perItem != null && need > perItem;
+  // The first heading in a new slot may have a different number of digits.
+  const canOpenNew = !canKeep && used > 0 &&
+    charCount(eventText({ ...e, slot: nextSlotNo(r), idx: 1 })) <= limit;
+  const mustShorten = !canKeep && !canOpenNew;
+  const max = Math.min(perItem ?? Infinity, (mustShorten ? limit : room) ?? Infinity, need);
+  const summary = `「${e.keywords || "（沒有關鍵字）"}」有 ${need} 字。` +
+    (itemTooLong ? `超過每段 ${perItem} 字的上限。` : "") +
+    (canKeep ? "這篇放得下，可以只為這段保留原文。"
+      : canOpenNew ? `這篇還能放 ${room} 字。可以另開一篇保留原文。`
+      : `每篇最多 ${limit} 字，原文連新的一篇也放不下，請先改短。`);
+  return { slot, idx, text, need, max, itemTooLong, canKeep, canOpenNew, mustShorten, summary };
+}
+function pendingInfo(p) {
+  if (!p) return null;
+  const { slot, need, max, canKeep, canOpenNew, summary } = overflowOptions(p);
+  const choices = [];
+  if (canKeep) choices.push('保留原文匯入這篇（resolveEventOverflow("keep")）');
+  if (canOpenNew) choices.push('保留原文新增一篇事件（resolveEventOverflow("new")）');
+  if (max > 0) choices.push(`精簡至 ${max} 字以內（resolveEventOverflow("fit", 改短的文字)）`);
+  return { companion: p.companion, category: p.cat, column: slotDisplayTitle(p.cat, slot), room: max, need,
+    keywords: p.queue[0].keywords, waiting: p.queue.length - 1, canKeep, canOpenNew,
+    ask: `${summary}請先問使用者，依照使用者的決定處理。可選擇${choices.join("或")}。` };
+}
 
 /* Simulate each category independently. Never open a slot or reserve a number during review. */
 function reviewEventTexts(data) {
@@ -2549,26 +2573,26 @@ function resolveEventOverflow(choice, text, name = state.current) {
     setPending(null, name); save(); render(); toast("已取消剩下這批事件");
     return { ok: true, added: 0, pending: null };
   }
+  const { slot, idx, max, canKeep, canOpenNew, summary } = overflowOptions(p);
   if (choice === "fit") {
     const b = strictEventBlock(text);
     if (!b) return { ok: false, error: "讀不到改短的內容：第一行要保留事件的標題行（例如 [代號-欄號-則號] 關鍵字）。原本的內容沒有變。" };
-    const r = evRec(p.companion, p.cat), slot = r.slots.find(s => s.no === p.slotNo) || { no: p.slotNo };
     const cand = { ...e, keywords: b.keywords || e.keywords, fields: b.fields };
-    const need = charCount(eventText({ ...cand, slot: p.slotNo, idx: nextIdx(p.companion, p.cat, slot) }));
-    const max = p.reason === "item" ? p.max : p.room;
+    const need = charCount(eventText({ ...cand, slot: slot.no, idx }));
     if (need > max) return { ok: false, error: `還是太長：${need} 字，這次最多 ${max} 字。原本的內容沒有變。`, need, room: max };
     e.keywords = cand.keywords; e.fields = cand.fields;
+  } else if (choice === "keep") {
+    if (!canKeep) return { ok: false, error: summary };
   } else if (choice === "new") {
-    if (p.reason === "item") return { ok: false, error: "這段超過每段內文的字數上限，新增一篇事件也不能解決，只能先改短。" };
-    if (p.empty) return { ok: false, error: "這段比一篇事件的總字數上限還長，新增一篇也放不下，只能改短。" };
-    const r = evRec(p.companion, p.cat), slot = r.slots.find(s => s.no === p.slotNo && !s.closed);
-    if (slot) closeSlot(p.companion, p.cat, slot);
+    if (!canOpenNew) return { ok: false, error: summary };
+    const r = evRec(p.companion, p.cat);
+    closeSlot(p.companion, p.cat, slot);
     const ns = newSlot(r);
     ns.start = e.date || todayIso();
-  } else return { ok: false, error: "choice 要是 \"fit\" 或 \"new\"。" };
+  } else return { ok: false, error: "choice 要是 \"fit\"、\"keep\" 或 \"new\"。" };
   const ctx = { touched: [], added: 0, dupes: 0, similar: 0, range: p.range || {}, dateCheck: p.dateCheck || { byGroup: {} }, groups: p.groups || [], globalRange: p.globalRange || "" };
-  const closed = choice === "new" ? slotDisplayTitle(p.cat, { no: p.slotNo }) : "";
-  const next = placeQueue(p.queue, ctx);
+  const closed = choice === "new" ? slotDisplayTitle(p.cat, slot) : "";
+  const next = placeQueue(p.queue, ctx, choice === "fit" ? null : e);
   state.current = name;
   finishPlacing(ctx, next);
   if (closed && !next) toast(`開了新的一欄；記得把卿卿我我裡 ${closed} 的小標改成結束日期`);
@@ -2758,33 +2782,35 @@ function renderEventList(cur) {
 
 /* Asks the user what to do with an event that doesn't fit. */
 function overflowCard(p) {
-  const e = p.queue[0], c = el("article", "card panel overflow");
+  const c = el("article", "card panel overflow");
   c.id = "evOverflowCard"; c.tabIndex = -1;
-  const slot = (peekEv(p.companion, p.cat).slots.find(s => s.no === p.slotNo)) || { no: p.slotNo };
-  const text = eventText({ ...e, slot: p.slotNo, idx: nextIdx(p.companion, p.cat, slot) });
-  const itemTooLong = p.reason === "item", mustShorten = itemTooLong || p.empty, max = itemTooLong ? p.max : p.room;
-  c.append(el("span", "latin", mustShorten ? "Too long" : "Almost full"), el("h2", null, itemTooLong ? "這段超過每段內文的字數上限" : (p.empty ? "這段比一篇事件的總字數上限還長" : `${slotDisplayTitle(p.cat, slot)} 內文快滿了`)),
-    el("p", "muted", itemTooLong
-      ? `「${e.keywords || "（沒有關鍵字）"}」有 ${p.need} 字，每段內文最多 ${p.max} 字，需要先改短。` + (p.queue.length > 1 ? `後面還有 ${p.queue.length - 1} 段等著。` : "")
-      : p.empty
-      ? `「${e.keywords || "（沒有關鍵字）"}」有 ${p.need} 字，一篇事件的總字數上限是 ${p.room} 字，新增一篇也放不下，需要改短。` + (p.queue.length > 1 ? `後面還有 ${p.queue.length - 1} 段等著。` : "")
-      : `下一段「${e.keywords || "（沒有關鍵字）"}」有 ${p.need} 字，這篇事件的內文只剩 ${p.room} 字。` + (p.queue.length > 1 ? `後面還有 ${p.queue.length - 1} 段等著。` : "")));
+  const { slot, text, max, itemTooLong, canKeep, canOpenNew, mustShorten, summary } = overflowOptions(p);
+  const title = mustShorten ? "這段超過每篇事件的總字數上限"
+    : canOpenNew ? `${slotDisplayTitle(p.cat, slot)} 內文快滿了`
+    : itemTooLong ? "這段超過每段內文的字數上限" : "這篇已經放得下原文";
+  c.append(el("span", "latin", canOpenNew ? "Almost full" : "Review"), el("h2", null, title),
+    el("p", "muted", summary + (p.queue.length > 1 ? `後面還有 ${p.queue.length - 1} 段等著。` : "")));
   const ta = el("textarea", "mono"); ta.rows = Math.min(14, text.split("\n").length + 1); ta.value = text; ta.hidden = true;
   const cnt = el("span", "count");
   const act = el("div", "row-actions");
-  const shorten = el("button", "btn primary", mustShorten ? "改短" : "改短一點，放進這篇");
-  const neu = el("button", "btn", "新增一篇事件");
-  const fit = el("button", "btn primary", mustShorten ? "使用改短版本" : "放進這篇");
+  const shorten = el("button", mustShorten ? "btn primary" : "btn", canOpenNew ? "改短一點，放進這篇" : "改短");
+  const original = el("button", "btn primary", canKeep ? "保留原文匯入" : "新增一篇事件");
+  const fit = el("button", "btn primary", canOpenNew ? "放進這篇" : "使用改短版本");
   const cancel = el("button", "btn", "取消");
   const ask = el("button", "btn", "複製精簡指令");
-  const upd = () => { const n = charCount(ta.value); cnt.textContent = `${n} / ${max} 字`; cnt.classList.toggle("over", n > max); fit.disabled = n > max; };
-  shorten.onclick = () => { act.replaceChildren(cnt, cancel, ask, fit); ta.hidden = false; upd(); ta.focus(); };
-  cancel.onclick = () => { ta.hidden = true; act.replaceChildren(...(mustShorten ? [shorten] : [shorten, neu])); };
+  const choices = [...(max > 0 ? [shorten] : []), ...(mustShorten ? [] : [original])];
+  const upd = () => {
+    const n = charCount(ta.value);
+    cnt.textContent = `${n} / ${max} 字`; cnt.classList.toggle("over", n > max); fit.disabled = n > max;
+    original.hidden = ta.value !== text;
+  };
+  shorten.onclick = () => { act.replaceChildren(cnt, cancel, ask, fit, ...(canKeep ? [original] : [])); ta.hidden = false; upd(); ta.focus(); };
+  cancel.onclick = () => { ta.hidden = true; original.hidden = false; act.replaceChildren(...choices); };
   ta.addEventListener("input", upd);
   ask.onclick = () => copyText(`請把下面這段內文精簡到 ${max} 字以內（包含標題行、欄位名稱、標點），格式和欄位都不要變，重要的對話盡量保留，只回傳精簡後的內容：\n\n${ta.value}`, ask, "複製精簡指令");
   fit.onclick = () => { const r = resolveEventOverflow("fit", ta.value); if (!r.ok) toast(r.error); };
-  neu.onclick = () => { const r = resolveEventOverflow("new"); if (!r.ok) toast(r.error); };
-  act.append(...(mustShorten ? [shorten] : [shorten, neu]));
+  original.onclick = () => { const r = resolveEventOverflow(canKeep ? "keep" : "new"); if (!r.ok) toast(r.error); };
+  act.append(...choices);
   c.append(ta, act);
   return c;
 }
@@ -3050,7 +3076,7 @@ window.memoryShelf = {
       "setEventRange(companion, category, from, to) → 設定事件的整理日期範圍（YYYY-MM-DD，to 可留空）",
       "pendingEvent(companion?) → 指定伴侶待處理的篇幅問題，省略名字時查目前伴侶",
       "importEvents(jsonOrText, companion?, category?) → 未指定 category 時先讓使用者確認每段內文的分類；指定時直接寫入該類。回傳 pending 代表下一段內文放不下，要先問使用者",
-      'resolveEventOverflow("fit", 改短的文字) 或 resolveEventOverflow("new") → 照使用者的選擇放進這篇或新增一篇事件',
+      'resolveEventOverflow("fit", 改短的文字)、resolveEventOverflow("keep") 或 resolveEventOverflow("new") → 依使用者決定精簡、保留原文匯入這篇或保留原文新增一篇',
       "events(companion, category?) → 每篇事件與其中各段內文"
     ].join("\n");
   },
@@ -3218,11 +3244,11 @@ async function registerMemoryShelfWebMcp() {
     },
     {
       name: "memory_shelf_resolve_event",
-      description: "依使用者決定處理放不下的事件：fit 使用精簡後文字，new 新增一篇事件。",
+      description: "先詢問使用者，依其決定處理這一段。fit 使用精簡後文字，canKeep 時可選 keep 保留原文匯入這篇，canOpenNew 時可選 new 保留原文新增一篇。",
       inputSchema: {
         ...objectInput({
           companion: companionInput,
-          choice: { type: "string", enum: ["fit", "new"] },
+          choice: { type: "string", enum: ["fit", "keep", "new"] },
           text: { type: "string", description: "choice 為 fit 時的精簡後事件文字" }
         }),
         required: ["choice"]
