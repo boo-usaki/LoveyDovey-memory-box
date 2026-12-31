@@ -60,7 +60,7 @@
 請在電腦的瀏覽器打開正式網址 https://boo-usaki.github.io/LoveyDovey-memory-box/ 。頁面優先提供 WebMCP 工具；沒有 WebMCP 的瀏覽器仍可使用 `window.memoryShelf`。整個流程可以由你完成：
 
 1. WebMCP 呼叫 `memory_shelf_list`；或用 `memoryShelf.help()` 看用法、`memoryShelf.list()` 看有哪些伴侶、進度和對話檔
-2. WebMCP 呼叫 `memory_shelf_prompt`；或用 `memoryShelf.prompt("伴侶名字")` 取得這位伴侶的整理指令（已寫好名字、格式與從第幾輪接續）—— 以這份為準
+2. WebMCP 呼叫 `memory_shelf_prompt` 或用 `memoryShelf.prompt("伴侶名字")` 取得這位伴侶的整理指令。依照指令中的整理範圍與輪數編號整理，起訖都包含在內。「到」留空時整理到對話結尾。日期模式下，每則的 `until` 填該則最後一筆對話的日期。分批匯入時，請先讀取更新後的範圍再接續。
 3. WebMCP 呼叫 `memory_shelf_read_file` 直接分段讀取頁面裡的上傳檔，依 `nextStart` 接著讀；或用 `await memoryShelf.readFile("伴侶名字")` 讀取最新上傳的對話檔
 4. 照指令整理成 JSON 陣列；指令若要求先試整理一則，先在對話中顯示預覽並等使用者確認，不要先寫入
 5. 使用者確認後，WebMCP 呼叫 `memory_shelf_import_memories`；或用 `memoryShelf.importMemories(JSON, "伴侶名字")` 寫入，回傳新增／更新筆數與最新進度

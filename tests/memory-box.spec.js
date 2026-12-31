@@ -39,6 +39,150 @@ async function openDevice(browser, { viewport = { width: 1280, height: 1000 }, m
 }
 
 test.describe('記憶體', () => {
+  test('輪數範圍同步指令與範例，分批匯入接續到指定終點，超出時整批保留原狀', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A'));
+    const from = page.locator('#memFrom'), to = page.locator('#memTo');
+    await expect(from).toHaveValue('1');
+    await expect(to).toHaveValue('');
+    await from.fill('21');
+    await to.fill('25');
+    const short = await page.evaluate(() => memoryShelf.prompt());
+    expect(short).toContain('從第 21 輪到第 25 輪（含）');
+    expect(short).toContain('"rounds": "21-25"');
+    await page.click('#viewCompanionPrompt');
+    await expect(page.locator('#promptText')).toHaveValue(short);
+    await page.keyboard.press('Escape');
+    await to.fill('50');
+    await expect(page.locator('#progressText')).toContainText('還沒整理過');
+    const send = entries => page.evaluate(ms => memoryShelf.importMemories(ms), entries);
+    expect(await send([MEM(21, '正常'), MEM(51, '超出')])).toMatchObject({ ok: false });
+    expect(await realMemories(page)).toBe(0);
+    expect(await send([MEM(21, '第一批')])).toMatchObject({ ok: true, lastRound: 30 });
+    await page.reload();
+    await expect(from).toHaveValue('31');
+    await expect(to).toHaveValue('50');
+    expect(await send([MEM(31, '第二批'), MEM(41, '第三批')])).toMatchObject({ ok: true, lastRound: 50 });
+    await expect(from).toHaveValue('51');
+    await expect(to).toHaveValue('');
+    await from.fill('11');
+    await to.fill('20');
+    expect(await send([MEM(11, '補整理')])).toMatchObject({ ok: true, lastRound: 50 });
+    await expect(from).toHaveValue('51');
+    await page.click('#memProgress summary');
+    await page.fill('#progRound', '10');
+    await page.click('#saveProgress');
+    await page.evaluate(async () => {
+      setTransferred(state.memories[0], true);
+      await restoreBackup(backupJSON());
+    });
+    await expect(from).toHaveValue('11');
+    expect(await send([MEM(11, '再次接續')])).toMatchObject({ ok: true, lastRound: 20 });
+    await expect(from).toHaveValue('21');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('日期範圍含首尾、跨月接續，輪數和日期各自保存，手動進度可以更正', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A'));
+    await page.fill('#memFrom', '101');
+    await page.fill('#memTo', '120');
+    await page.click('#modeDate');
+    await expect(page.locator('#memFrom')).toHaveValue('');
+    await page.fill('#memFrom', '2024-02-28');
+    await page.fill('#memTo', '2024-02-29');
+    await page.click('#modeRounds');
+    await expect(page.locator('#memFrom')).toHaveValue('101');
+    await expect(page.locator('#memTo')).toHaveValue('120');
+    await page.click('#modeDate');
+    const prompt = await page.evaluate(() => memoryShelf.prompt());
+    expect(prompt).toContain('從2024-02-28到2024-02-29（含指定日期）');
+    expect(prompt).toContain('"until": "YYYY-MM-DD"');
+    const send = (n, until) => page.evaluate(m => memoryShelf.importMemories([m]), { ...MEM(n, '日期測試'), until });
+    expect((await send(1, '2024-03-01')).ok).toBe(false);
+    expect((await send(1, '2024-02-28')).ok).toBe(true);
+    await expect(page.locator('#memFrom')).toHaveValue('2024-02-29');
+    await expect(page.locator('#memTo')).toHaveValue('2024-02-29');
+    expect(await page.evaluate(() => memoryShelf.prompt())).toContain('"rounds": "11-20"');
+    expect((await send(11, '2024-02-29')).ok).toBe(true);
+    await expect(page.locator('#memFrom')).toHaveValue('2024-03-01');
+    await expect(page.locator('#memTo')).toHaveValue('');
+    await page.click('#memProgress summary');
+    await page.fill('#progRound', '40');
+    await page.fill('#progDate', '2025-12-31');
+    await page.click('#saveProgress');
+    await expect(page.locator('#memFrom')).toHaveValue('2026-01-01');
+    expect(await page.evaluate(() => memoryShelf.prompt())).toContain('"rounds": "41-50"');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('不同伴侶、事件、舊共用範圍與備份各自獨立，手機可調整起訖', async ({ browser }) => {
+    const { context, page } = await openDevice(browser, { viewport: { width: 360, height: 800 }, mobile: true });
+    await page.evaluate(() => {
+      memoryShelf.addCompanion('測試伴侶A');
+      state.settings.rangeNote = '舊的共用範圍';
+      save();
+    });
+    await page.reload();
+    await page.click('#openFormat');
+    await expect(page.locator('#legacyRange')).toContainText('舊的共用範圍');
+    await page.keyboard.press('Escape');
+    await page.fill('#memFrom', '12');
+    await page.fill('#memTo', '30');
+    await page.click('#tabEv');
+    await expect(page.locator('#memRange')).toBeHidden();
+    await page.fill('#evFrom', '2025-02-01');
+    await page.click('#tabMem');
+    await expect(page.locator('#memFrom')).toHaveValue('12');
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶B'));
+    await expect(page.locator('#memFrom')).toHaveValue('1');
+    await page.click('#modeDate');
+    await page.fill('#memTo', '2026-01-01');
+    const backup = await page.evaluate(() => backupJSON());
+    await page.click('#memResume');
+    await page.evaluate(b => restoreBackup(b), backup);
+    await expect(page.locator('#memTo')).toHaveValue('2026-01-01');
+    const [a, b] = await page.evaluate(() => ['測試伴侶A', '測試伴侶B'].map(n => memoryShelf.prompt(n)));
+    expect(a).toContain('從第 12 輪到第 30 輪');
+    expect(b).toContain('從對話開頭到2026-01-01');
+    expect(a + b).not.toContain('舊的共用範圍');
+    expect(a + b).not.toContain('2025-02-01');
+    expect(await page.locator('#memRange').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.locator('#companions button').first().click();
+    await expect(page.locator('#memTo')).toHaveValue('30');
+    await page.click('#tabEv');
+    await expect(page.locator('#evFrom')).toHaveValue('2025-02-01');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('範圍填反或輪數無效會提示，阻止複製和 AI 取得指令', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A'));
+    for (const n of ['0', '1.5']) {
+      await page.fill('#memTo', n);
+      await expect(page.locator('#memRangeHint')).toContainText('整數');
+      await expect(page.locator('#copyCompanionPrompt')).toBeDisabled();
+    }
+    await page.fill('#memFrom', '31');
+    await page.fill('#memTo', '30');
+    await expect(page.locator('#viewCompanionPrompt')).toBeDisabled();
+    await expect(page.evaluate(() => memoryShelf.prompt())).rejects.toThrow('起始輪數');
+    await page.click('#memResume');
+    await expect(page.locator('#memFrom')).toHaveValue('1');
+    await page.click('#modeDate');
+    await page.fill('#memFrom', '2026-04-02');
+    await page.fill('#memTo', '2026-04-01');
+    await expect(page.locator('#copyCompanionPrompt')).toBeDisabled();
+    await expect(page.evaluate(() => memoryShelf.prompt())).rejects.toThrow('還晚');
+    await page.fill('#memTo', '');
+    await expect(page.locator('#copyCompanionPrompt')).toBeEnabled();
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('整理指令會交代模型承接目標與欄位規則', async ({ browser }) => {
     const { context, page } = await openDevice(browser);
     const prompt = await page.evaluate(() => {
@@ -159,6 +303,9 @@ test.describe('記憶體', () => {
     const promptResult = await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_prompt').execute({ companion: '測試伴侶A' }));
     expect(promptResult.ok).toBe(true);
     expect(promptResult.prompt).toContain('模型換代以後，測試伴侶A還是測試伴侶A');
+    await page.fill('#memTo', '10');
+    const bounded = await page.evaluate(() => window.__webMcpTools.find(t => t.name === 'memory_shelf_prompt').execute({ companion: '測試伴侶A' }));
+    expect(bounded.prompt).toContain('從第 1 輪到第 10 輪（含）');
 
     const fileResult = await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_read_file').execute({ companion: '測試伴侶A' }));
     expect(fileResult).toMatchObject({ ok: true, companion: '測試伴侶A', start: 0, hasMore: false });

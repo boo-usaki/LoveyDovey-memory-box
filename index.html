@@ -198,6 +198,18 @@ textarea.mono { font-family: var(--f-mono); font-size: 14.5px; line-height: 1.65
 .set-row > label, .set-label { min-width: 9.5em; }
 .set-row input[type="text"], .set-row input[type="number"], .set-row input[type="date"] { width: 12em; max-width: 100%; padding: 6px 11px; font-size: 16px; }
 .set-row label.inline { min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
+.set-row input.mem-round { width: 7em; }
+#memActions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 18px; }
+#memActions .linkish, #memProgress summary { color: var(--pink-ink); font-size: 14px; }
+#memProgress summary { cursor: pointer; width: fit-content; }
+#memProgress[open] { flex-basis: 100%; }
+#memProgress[open] .set-row { margin-top: 10px; }
+@media (max-width: 600px) {
+  #memRange .set-label { flex-basis: 100%; }
+  #memRange label.inline { flex: 1 1 120px; }
+  #memRange input { min-width: 0; width: 100%; }
+  #memRange label:has(input[type="date"]) { flex-basis: 100%; }
+}
 .flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: flow; }
 .flow-step { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); min-width: 0; }
 .flow-title { display: flex; align-items: center; gap: 8px; font-weight: 500; }
@@ -503,11 +515,23 @@ if (window.claude) {
           </div>
           <span class="muted" id="modeHint"></span>
         </div>
-        <div class="set-row mem-only">
-          <label for="progRound">已整理到第幾輪</label>
-          <input type="number" id="progRound" min="0">
-          <label for="progDate" id="progDateLabel" class="inline">已整理到哪一天 <input type="date" id="progDate"></label>
-          <button class="btn primary" type="button" id="saveProgress">儲存進度</button>
+        <div class="set-row mem-only" id="memRange">
+          <span class="set-label">整理範圍</span>
+          <label class="inline">從 <input type="number" min="1" id="memFrom" aria-describedby="memRangeHint"><span>輪</span></label>
+          <label class="inline">到 <input type="number" min="1" id="memTo" aria-describedby="memRangeHint"><span>輪</span></label>
+          <span class="muted" id="memRangeHint" role="status">「到」空白＝到最後</span>
+        </div>
+        <div class="mem-only" id="memActions">
+          <details id="memProgress">
+            <summary>調整已整理進度</summary>
+            <div class="set-row">
+              <label for="progRound">已整理到第幾輪</label>
+              <input type="number" id="progRound" min="0">
+              <label for="progDate" id="progDateLabel" class="inline">已整理到哪一天 <input type="date" id="progDate"></label>
+              <button class="btn primary" type="button" id="saveProgress">儲存進度</button>
+            </div>
+          </details>
+          <button class="linkish" type="button" id="memResume" hidden>接續上次進度</button>
         </div>
         <div class="set-row ev-only" hidden>
           <span class="set-label">整理範圍</span>
@@ -655,10 +679,8 @@ if (window.claude) {
           <label for="charLimit">每則字數上限（含標點）
             <input type="number" id="charLimit" min="50" max="5000" value="500">
           </label>
-          <label for="rangeNote" class="full">整理範圍（選填）
-            <input type="text" id="rangeNote" placeholder="例如：只整理到 2026/9/1 之前">
-          </label>
         </div>
+        <p class="hint" id="legacyRange" hidden>舊版共用範圍已停用，請到各伴侶頁設定整理範圍。原本填寫的內容為「<span id="legacyRangeText"></span>」。</p>
         <div class="set-row"><label class="inline"><input type="checkbox" id="memPreviewFirst"> 先試整理一則給我確認</label></div>
         <label for="extraNote" class="hint">其他給 AI 的提醒（選填）</label>
         <textarea id="extraNote" rows="2" placeholder="例如：地點只寫到城市"></textarea>
@@ -745,7 +767,7 @@ if (window.claude) {
       <li><div><b>新增一位伴侶</b><p>按左側「＋ 新增伴侶」，輸入對方的名字，再按「新增」。畫面會自動開啟這位伴侶的頁面。</p></div></li>
       <li><div><b>填妳在這段關係中的名字</b><p>在伴侶頁面最上方，填入妳在這段關係中的名字。</p></div></li>
       <li><div><b>設定整理格式，或直接使用預設</b><p>打開左側「記憶體格式與規則」，用上方的「記憶體／事件」切換要調整的設定。想調整就直接修改；不想改就保留預設。想先確認整理出來的感覺，可以勾選「先試整理一則給我確認」。</p></div></li>
-      <li><div><b>選擇「記憶體」或「事件」</b><p>回到伴侶頁，依這次想整理的內容切換。想整理記憶體時選「記憶體」；想整理特定重點時選「事件」，再設定日期範圍。</p></div></li>
+      <li><div><b>選擇「記憶體」或「事件」</b><p>回到伴侶頁，選「記憶體」可按輪數或日期設定整理範圍，選「事件」可設定日期範圍。「到」留空就整理到最後。每位伴侶的範圍各自儲存。</p></div></li>
       <li><div><b>把對話檔交給 AI 整理</b>
         <p>依妳使用的 AI 與操作方式，選一種流程：</p>
         <div class="guide-choices">
@@ -771,6 +793,7 @@ if (window.claude) {
         <li>不調整任何設定也能使用。想換記憶體格式、事件類別或字數，再到「記憶體格式與規則」。</li>
         <li>「記憶體」適合依順序整理對話；「事件」適合挑出關係進展、劇情或人物設定等重要事情。</li>
         <li>每次都匯出完整對話就選「用輪數」接續；每次只匯出新的一段就選「用日期」。</li>
+        <li>記憶體會從已整理的下一輪或隔天接續。想補整理同一天的對話，可以改「從」的日期。要更正進度，請展開「調整已整理進度」。</li>
         <li>記憶體、事件和設定會儲存在妳目前使用的這個瀏覽器裡，不會自動出現在其他瀏覽器或裝置。換裝置前請先下載加密備份；原始對話檔不會放進備份。</li>
       </ul>
     </div>
@@ -1027,36 +1050,54 @@ function roundEnd(rounds) {
   return nums ? Math.max(...nums.map(Number)) : 0;
 }
 
-function progressRules(ctx, n) {
-  const R = Math.max(0, parseInt(ctx.lastRound, 10) || 0), start = R + 1, rules = [];
-  if (ctx.mode === "date") {
-    if (ctx.lastDate) rules.push(`之前已經整理到 ${ctx.lastDate} 的對話。這次只整理 ${ctx.lastDate} 之後的對話，前面的不要重複整理${R ? `；rounds 從第 ${start} 輪接續編號` : ""}。`);
-    else if (R) rules.push(`之前已經整理到第 ${R} 輪。這次從第 ${start} 輪開始，rounds 也從 ${start} 接續編號。`);
-    rules.push("每則記憶體加上 until 欄位，填這段記憶體最後一則對話的日期（YYYY-MM-DD）；對話檔沒有日期就留空。");
-  } else if (R) {
-    rules.push(`之前已經整理到第 ${R} 輪。這次從第 ${start} 輪開始，前面的不要重複整理；rounds 的編號也從 ${start} 接續。`);
+/* A missing start follows progress. A chosen range never edits the saved progress. */
+function memoryRange(rec, progress) {
+  const date = rec.mode === "date";
+  const saved = rec.memoryRanges?.[date ? "date" : "rounds"] || {};
+  const next = (Number(progress.lastRound) || 0) + 1;
+  const auto = date ? (progress.lastDate ? addDays(isoDate(progress.lastDate), 1) : "") : String(next);
+  const from = saved.from ?? auto, to = saved.to || "";
+  let error = "";
+  if (date) {
+    if ([from, to].some(v => v && (!/^\d{4}-\d\d-\d\d$/.test(v) || addDays(v, 0) !== v))) error = "請填寫有效的日期";
+    else if (from && to && from > to) error = "「從」比「到」還晚，請改一下";
+  } else {
+    if ([from, to].some(v => v && (!/^\d+$/.test(v) || !Number.isSafeInteger(+v) || +v < 1))) error = "輪數請填 1 以上的整數";
+    else if (to && +from > +to) error = "起始輪數不能大於結束輪數";
   }
-  return rules;
+  return { date, from, to, auto, start: date ? next : +from, error, custom: from !== auto || !!to };
+}
+function progressRules(range) {
+  const { date, from, to, start } = range;
+  if (!date) return [
+    `整理範圍：從第 ${start} 輪到${to ? `第 ${to} 輪（含）` : "最後一輪"}。只整理範圍內的對話，rounds 從第 ${start} 輪開始編號。`
+  ];
+  return [
+    `整理範圍：從${from || "對話開頭"}到${to || "對話結尾"}${from || to ? "（含指定日期）" : ""}。只整理範圍內的對話，rounds 從第 ${start} 輪接續編號。`,
+    "每則記憶體加上 until 欄位，填這段記憶體最後一則對話的日期（YYYY-MM-DD）。" +
+      (from || to ? "無法判斷日期時，請先確認範圍再整理。" : "對話檔沒有日期就留空。")
+  ];
 }
 
 function buildPrompt(settings, ctx) {
   ctx = ctx || {};
   const fields = parseFormat(settings.format);
   const n = Math.max(1, parseInt(settings.roundsPer, 10) || 10);
-  const start = Math.max(0, parseInt(ctx.lastRound, 10) || 0) + 1;
+  const range = ctx.range || memoryRange(ctx, ctx), start = range.start;
+  const end = Math.min(start + n - 1, !range.date && range.to ? +range.to : Infinity);
   const comp = (ctx.name || settings.companionName || "").trim(), me = (ctx.userName !== undefined ? ctx.userName : (settings.userName || "")).trim();
   const compWord = comp || "伴侶", meWord = me || "我";
   const keyOf = label => comp || me ? nameLabel(label, comp || NAME_TOKEN, me || USER_TOKEN) : label;
   const exampleFields = {};
   for (const f of fields) exampleFields[keyOf(f.label)] = f.kind === "tags" ? ["詞語1", "詞語2"] : (f.kind === "quote" ? `${comp || "名字"}：「……」\n${me || "名字"}：「……」` : "……");
-  const sample = [{ companion: comp || "伴侶名字", rounds: `${start}-${start + n - 1}`, title: "這段記憶體的標題", fields: exampleFields }];
+  const sample = [{ companion: comp || "伴侶名字", rounds: `${start}-${end}`, title: "這段記憶體的標題", fields: exampleFields }];
   if (ctx.mode === "date") sample[0].until = "YYYY-MM-DD";
   const rules = [
     `${compWord}的一則回覆加上${me ? meWord : "我"}的一則回覆，算作一輪。`,
     `每 ${n} 輪整理成一則記憶體，照時間順序編排。最後不足 ${n} 輪的部分，照實際剩下的輪數整理成一則，不要硬湊。`,
     comp ? `伴侶的名字是「${comp}」。` : "伴侶的名字請看檔名或對話內容。",
     ...(me ? [`我的名字是「${me}」，對話裡的「${me}」就是我。`] : []),
-    ...progressRules(ctx, n),
+    ...progressRules(range),
     `先依照整理目標與欄位規則完成每則記憶體；完成後，再以整則為單位檢查字數。每則記憶體的完整內容（包含標題、欄位名稱與標點符號）最多 ${limitOf(settings)} 字。`
   ];
   if (fields.some(f => f.kind === "tags")) rules.push("標籤類欄位（例如關鍵詞）要挑對話裡真的出現、之後能觸發這則記憶體的字詞，用陣列列出。");
@@ -1078,8 +1119,6 @@ function buildPrompt(settings, ctx) {
     fieldRules.push(quoteRule);
   }
   if (hasImpact) fieldRules.push(`情感變化及影響：整理這段互動前後，${compWord}與${meWord}的情緒、理解或關係有什麼變化，以及這件事往後留下的相處方式、默契、承諾或影響。`);
-  const hasRange = !!(settings.rangeNote && settings.rangeNote.trim());
-  if (hasRange) rules.push(`整理範圍：${settings.rangeNote.trim()}。範圍外的對話不要整理。`);
   if (settings.extraNote && settings.extraNote.trim()) rules.push(settings.extraNote.trim());
   const preview = settings.previewFirst ? [
     "【先確認整理方式】",
@@ -1105,7 +1144,7 @@ function buildPrompt(settings, ctx) {
     "",
     ...preview,
     "【輸出格式】",
-    hasRange ? "先用一行文字寫出範圍內共有幾輪，接著輸出一個 JSON 陣列，其他說明都不要加。JSON 格式如下：" : "請只輸出一個 JSON 陣列，不要加任何說明文字，格式如下：",
+    range.custom ? "先用一行文字寫出範圍內共有幾輪，接著輸出一個 JSON 陣列，其他說明都不要加。JSON 格式如下：" : "請只輸出一個 JSON 陣列，不要加任何說明文字，格式如下：",
     JSON.stringify(sample, null, 2)
   ].join("\n");
 }
@@ -1244,9 +1283,11 @@ function companions() {
 function progressOf(name) {
   const r = state.companions.find(x => x.name === name) || {};
   let round = r.lastRound || 0, date = r.lastDate || "";
+  // After a manual correction only imports advance the counters. Restoring a backup
+  // or marking an older card as transferred does not mean it was just summarized.
+  if (r.progressSetAt) return { lastRound: round, lastDate: date };
   for (const m of state.memories) {
     if (m.companion !== name || m.example) continue;
-    if (r.progressSetAt && (m.updatedAt || 0) <= r.progressSetAt) continue;
     round = Math.max(round, roundEnd(m.rounds));
     if (m.until && m.until > date) date = m.until;
   }
@@ -1256,7 +1297,7 @@ function promptCtx(name) {
   if (!name) return {};
   const r = state.companions.find(x => x.name === name) || {};
   const pr = progressOf(name);
-  return { name, userName: r.userName || "", mode: r.mode || "rounds", lastRound: pr.lastRound, lastDate: pr.lastDate };
+  return { name, userName: r.userName || "", mode: r.mode || "rounds", ...pr, range: memoryRange(r, pr) };
 }
 
 function renderPendingBar() {
@@ -1397,6 +1438,44 @@ function toast(msg, undo) {
 }
 
 /* ---------- Import ---------- */
+/* Check a selected interval before writing any cards. Ordinary imports can still update old cards. */
+function checkMemoryRanges(entries) {
+  const batches = new Map();
+  for (const e of entries) {
+    if (!batches.has(e.companion)) batches.set(e.companion, { range: promptCtx(e.companion).range, last: null });
+    const batch = batches.get(e.companion);
+    const { date, from, to, custom, error } = batch.range;
+    if (error) return { error: `${e.companion} 的整理範圍有誤，${error}` };
+    if (!custom) continue;
+    const rounds = (e.rounds.match(/\d+/g) || []).map(Number);
+    const first = date ? isoDate(e.until) : rounds[0], last = date ? first : rounds.at(-1);
+    const invalid = date ? addDays(last, 0) !== last
+      : rounds.length > 2 || rounds.some(n => !Number.isSafeInteger(n) || n < 1);
+    if (!first || !last || invalid) {
+      return { error: `「${e.title}」缺少有效的${date ? "最後對話日期（until）" : "輪數（rounds）"}，無法確認整理範圍。請補上後再匯入。` };
+    }
+    if (first > last || (from && first < (date ? from : +from)) || (to && last > (date ? to : +to))) {
+      return { error: `「${e.title}」超出 ${e.companion} 的整理範圍，這批尚未匯入。請確認範圍或回覆內容。` };
+    }
+    if (!batch.last || last > batch.last) batch.last = last;
+  }
+  return { batches };
+}
+function advanceMemoryRanges(batches) {
+  for (const [name, { range, last }] of batches) {
+    if (!last) continue;
+    const { date, to } = range, rec = companionRecord(name);
+    const mode = date ? "date" : "rounds";
+    const selected = rec.memoryRanges[mode];
+    if (to && last === (date ? to : +to)) {
+      delete rec.memoryRanges[mode];
+      continue;
+    }
+    const next = date ? addDays(last, 1) : String(last + 1);
+    if (next === memoryRange(rec, progressOf(name)).auto) delete selected.from;
+    else selected.from = next;
+  }
+}
 /* Shared by the paste box and by agents (window.memoryShelf.importMemories). */
 function importCore(text, fallbackCompanion) {
   const fs = fields();
@@ -1407,11 +1486,14 @@ function importCore(text, fallbackCompanion) {
   if (!valid.length) return { ok: false, error: "找不到記憶體。JSON 請確認是陣列；文字請確認每則用 # 開頭。" };
   const noName = valid.filter(e => !e.companion).length;
   if (noName) return { ok: false, error: `有 ${noName} 則沒有伴侶名字，請填入伴侶名字再匯入一次。`, needsCompanion: true };
+  const checked = checkMemoryRanges(valid);
+  if (checked.error) return { ok: false, error: checked.error };
   let added = 0, replaced = 0;
   const touched = [];
   for (const e of valid) {
     const same = state.memories.find(m => m.companion === e.companion && ((e.rounds && m.rounds === e.rounds) || (!e.rounds && m.title === e.title)));
     const rec = companionRecord(e.companion);
+    if (e.until) e.until = isoDate(e.until) || e.until;
     rec.lastRound = Math.max(rec.lastRound || 0, roundEnd(e.rounds));
     if (e.until && (!rec.lastDate || e.until > rec.lastDate)) rec.lastDate = e.until;
     if (same) { same.title = e.title; same.fields = e.fields; if (e.until) same.until = e.until; if (typeof e.transferred === "boolean") same.transferred = e.transferred; same.updatedAt = Date.now(); replaced++; touched.push(same); continue; }
@@ -1420,6 +1502,7 @@ function importCore(text, fallbackCompanion) {
     state.memories.push(nm); touched.push(nm);
     added++;
   }
+  advanceMemoryRanges(checked.batches);
   save();
   state.current = valid[valid.length - 1].companion; state.view = "todo";
   render();
@@ -1493,7 +1576,8 @@ function syncFormatSheet() {
   $("formatText").value = state.settings.format;
   $("roundsPer").value = state.settings.roundsPer;
   $("charLimit").value = limitOf(state.settings);
-  $("rangeNote").value = state.settings.rangeNote || "";
+  $("legacyRangeText").textContent = state.settings.rangeNote || "";
+  $("legacyRange").hidden = !$("legacyRangeText").textContent.trim();
   $("extraNote").value = state.settings.extraNote || "";
   $("memPreviewFirst").checked = !!state.settings.previewFirst;
   updatePrompt();
@@ -1544,7 +1628,11 @@ function promptResult(name) {
   const r = applyEdits(auto, rec.promptEdits);
   return { text: detokenize(r.lines.join("\n"), comp, me), missed: r.missed };
 }
-function currentPrompt(name) { return promptResult(name).text; }
+function currentPrompt(name = state.current) {
+  const error = promptCtx(name).range?.error;
+  if (error) throw new Error(error);
+  return promptResult(name).text;
+}
 function onPromptEdit() {
   if (!state.current) return;
   const ctx = promptCtx(state.current), rec = companionRecord(state.current);
@@ -1560,7 +1648,6 @@ function onSettingsInput() {
   state.settings.format = $("formatText").value;
   state.settings.roundsPer = Math.max(1, parseInt($("roundsPer").value, 10) || 10);
   state.settings.charLimit = Math.max(50, parseInt($("charLimit").value, 10) || 500);
-  state.settings.rangeNote = $("rangeNote").value;
   state.settings.extraNote = $("extraNote").value;
   state.settings.previewFirst = $("memPreviewFirst").checked;
   updatePrompt();
@@ -1603,6 +1690,39 @@ const fileDB = (() => {
 const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()}`; };
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 
+function showMemoryRange(range, editing = false) {
+  const { date, from, to, error, custom } = range;
+  for (const [field, value] of [[$("memFrom"), from], [$("memTo"), to]]) {
+    const type = date ? "date" : "number";
+    if (field.type !== type) field.type = type;
+    field.min = date ? "1000-01-01" : "1";
+    field.max = date ? "9999-12-31" : String(Number.MAX_SAFE_INTEGER);
+    field.classList.toggle("mem-round", !date);
+    field.nextElementSibling.hidden = date;
+    field.setAttribute("aria-label", (field.id === "memFrom" ? "起始" : "結束") + (date ? "日期" : "輪數"));
+    if (!editing && field.value !== value) field.value = value;
+    field.setAttribute("aria-invalid", String(!!error));
+  }
+  $("memResume").hidden = !custom && !error;
+  $("memRangeHint").textContent = error || "「到」空白＝到最後";
+  $("memRangeHint").classList.toggle("warn", !!error);
+  $("copyCompanionPrompt").disabled = $("viewCompanionPrompt").disabled = !!error;
+}
+function editMemoryRange(event) {
+  if (!state.current || state.tab !== "memory") return;
+  const rec = companionRecord(state.current), mode = rec.mode || "rounds";
+  const progress = progressOf(rec.name);
+  const { auto } = memoryRange(rec, progress);
+  const read = input => input.validity.badInput ? "invalid" : input.value;
+  const from = read($("memFrom")), to = read($("memTo"));
+  const ranges = rec.memoryRanges ||= {};
+  const selected = {};
+  if (from !== auto && (from || mode === "date")) selected.from = from;
+  if (to) selected.to = to;
+  ranges[mode] = selected;
+  save();
+  showMemoryRange(memoryRange(rec, progress), event.type === "input");
+}
 function renderCompanionPanel(cur) {
   $("companionPanel").hidden = !cur;
   $("who").closest(".head").hidden = !cur;
@@ -1615,14 +1735,15 @@ function renderCompanionPanel(cur) {
   setModeButtons(rec.mode || "rounds");
   $("modeHint").textContent = rec.mode === "date" ? "適合每次只匯出新的一段對話" : "適合每次都匯出完整對話";
   $("progDateLabel").hidden = rec.mode !== "date";
-  const box = $("companionSettings");
   if (document.activeElement !== $("panelUserName")) $("panelUserName").value = rec.userName || "";
-  if (!box.contains(document.activeElement)) { $("progRound").value = R; $("progDate").value = prog.lastDate || ""; }
+  if (!$("memProgress").contains(document.activeElement)) {
+    $("progRound").value = R; $("progDate").value = prog.lastDate || "";
+  }
 
   const parts = [];
   parts.push(rec.userName ? `妳是 ${rec.userName}` : "還沒填妳的名字");
   if (rec.mode === "date") parts.push(prog.lastDate ? `整理到 ${prog.lastDate}` : "用日期接續，還沒有紀錄");
-  else parts.push(R ? `已整理到第 ${R} 輪` : "還沒整理過，從第 1 輪開始");
+  else parts.push(R ? `已整理到第 ${R} 輪` : "還沒整理過");
   $("progressText").textContent = parts.join(" · ");
 
   const ul = $("fileList"); ul.replaceChildren();
@@ -1645,6 +1766,7 @@ function renderCompanionPanel(cur) {
   $("promptNote").hidden = true;
   $("promptNote").textContent = "";
   renderEventPanel(cur);
+  if (state.tab === "memory") showMemoryRange(memoryRange(rec, prog));
 }
 
 function setModeButtons(mode) {
@@ -2829,7 +2951,7 @@ window.memoryShelf = {
     return [
       "伴侶記憶盒 agent API",
       "list() → 伴侶、妳的名字、整理進度、對話檔清單",
-      "prompt(companion) → 這位伴侶的整理指令（已含名字與進度）",
+      "prompt(companion) → 這位伴侶的整理指令（已含名字、進度與本次整理範圍）",
       "readFile(companion, fileId?) → 對話檔內容（不給 fileId 就讀最新上傳的）",
       "importMemories(jsonOrText, companion?) → 寫入記憶體，回傳新增/更新筆數與最新進度",
       "addCompanion(name, userName?) → 新增伴侶",
@@ -2844,7 +2966,8 @@ window.memoryShelf = {
   list() {
     return companions().map(c => {
       const r = state.companions.find(x => x.name === c.name) || {};
-      return { name: c.name, userName: r.userName || "", mode: r.mode || "rounds", lastRound: r.lastRound || 0, lastDate: r.lastDate || "",
+      const progress = progressOf(c.name), { from, to, error } = memoryRange(r, progress);
+      return { name: c.name, userName: r.userName || "", mode: r.mode || "rounds", ...progress, memoryRange: { from, to, error },
         memories: c.todo + c.done, reviewCount: r.eventReview?.items.length || 0, hasOverflow: !!r.eventOverflow,
         files: (r.files || []).map(f => ({ id: f.id, name: f.name, uploadedAt: f.uploadedAt })) };
     });
@@ -3114,11 +3237,26 @@ $("addCompanionOk").onclick = addCompanion;
 $("newCompanion").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addCompanion(); return; } if (e.key === "Escape") { e.stopPropagation(); $("addCompanionForm").hidden = true; $("addCompanionBtn").hidden = false; } });
 $("modeRounds").onclick = () => setMode("rounds");
 $("modeDate").onclick = () => setMode("date");
+for (const input of [$("memFrom"), $("memTo")]) {
+  input.addEventListener("input", editMemoryRange);
+  input.addEventListener("change", editMemoryRange);
+  input.addEventListener("blur", () => {
+    if (state.current && state.tab === "memory") showMemoryRange(promptCtx(state.current).range);
+  });
+}
+$("memResume").onclick = () => {
+  const rec = companionRecord(state.current);
+  if (rec.memoryRanges) delete rec.memoryRanges[rec.mode || "rounds"];
+  save(); render();
+};
 $("saveProgress").onclick = () => {
   const rec = companionRecord(state.current);
+  if (!$("progRound").reportValidity() || (rec.mode === "date" && !$("progDate").reportValidity())) return;
   rec.lastRound = Math.max(0, parseInt($("progRound").value, 10) || 0);
-  rec.lastDate = $("progDate").value || "";
+  if (rec.mode === "date") rec.lastDate = $("progDate").value || "";
+  if (rec.memoryRanges) delete rec.memoryRanges[rec.mode || "rounds"];
   rec.progressSetAt = Date.now();
+  $("memProgress").open = false;
   save(); render(); toast("進度已更新");
 };
 $("chatFile").onchange = e => {
@@ -3166,7 +3304,7 @@ $("regenPrompt").onclick = () => {
   $("promptText").value = currentPrompt(); updatePromptSheet(); toast("已清除手動修改");
 };
 $("promptText").addEventListener("blur", () => { state.editingPrompt = false; updatePromptSheet(); });
-["formatText", "roundsPer", "charLimit", "rangeNote", "extraNote"].forEach(id => $(id).addEventListener("input", onSettingsInput));
+["formatText", "roundsPer", "charLimit", "extraNote"].forEach(id => $(id).addEventListener("input", onSettingsInput));
 $("memPreviewFirst").addEventListener("change", onSettingsInput);
 $("resetFormat").onclick = () => { $("formatText").value = DEFAULT_FORMAT; onSettingsInput(); toast("已恢復預設格式"); };
 
@@ -3190,6 +3328,7 @@ async function restoreBackup(text) {
   if (data.settings) state.settings = Object.assign(state.settings, migrate(data.settings));
   if (!Array.isArray(data.companions)) for (const c of state.companions) {
     delete c.eventReview; delete c.eventOverflow;
+    delete c.memoryRanges;
   }
   migrateEventQueues(data);
   migrateLegacyEventCodes(); evSet();
@@ -3295,6 +3434,8 @@ $("confirmClear").onclick = async () => {
   state.memories = []; state.events = [];
   state.companions.forEach(c => {
     delete c.eventReview; delete c.eventOverflow;
+    delete c.memoryRanges;
+    delete c.progressSetAt;
     c.lastRound = 0; c.lastDate = ""; c.ev = {}; c.eventRange = { from: "", to: "", rangeAt: Date.now() };
   }); save(); render();
   $("backupResult").textContent = "已清除全部記憶體和事件，整理進度也歸零了。";
