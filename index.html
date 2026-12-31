@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="author" content="Boo_usaki">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
-<title>伴侶記憶匣</title>
+<title>伴侶記憶盒</title>
 <meta name="description" content="把和伴侶的對話整理成記憶體卡片：調整格式、交給 AI 整理、一鍵複製、標記已轉移。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -295,7 +295,11 @@ input.inline-input { width: 12em; max-width: 100%; padding: 6px 11px; font-size:
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .ev-review-list { display: flex; flex-direction: column; gap: 12px; max-height: min(58vh, 620px); overflow: auto; padding-right: 4px; }
 .ev-review-item { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--sunk); display: flex; flex-direction: column; gap: 8px; }
-.ev-review-item label { display: flex; flex-direction: column; gap: 5px; font-size: 14.5px; color: var(--muted); }
+.ev-review-item .row-actions { justify-content: space-between; }
+.ev-review-item select { max-width: 100%; min-width: 0; }
+.ev-review-item:has(input:not(:checked)) { background: var(--bg); }
+.ev-pick { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; cursor: pointer; }
+.ev-pick input { margin: 0; width: 19px; height: 19px; accent-color: var(--berry); }
 .ev-review-item pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--f-mono); font-size: 14.5px; line-height: 1.7; color: var(--ink); }
 .muted.warn { color: var(--pink-ink); }
 .pending-bar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 17px; border-radius: var(--r); border: 1px solid var(--pink); background: var(--pink-soft); box-shadow: var(--shadow); color: var(--pink-ink); font-size: 15px; }
@@ -425,8 +429,8 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="panel retired-card">
     <span class="dash"></span>
     <div class="latin">Companion Memories</div>
-    <h2>伴侶記憶匣</h2>
-    <p>伴侶記憶匣只在正式網站更新，請改用正式版。</p>
+    <h2>伴侶記憶盒</h2>
+    <p>伴侶記憶盒只在正式網站更新，請改用正式版。</p>
     <input id="retiredUrl" readonly value="https://boo-usaki.github.io/LoveyDovey-memory-box/" aria-label="正式版網址">
     <div class="row-actions">
       <a class="btn primary" id="retiredOpen" href="https://boo-usaki.github.io/LoveyDovey-memory-box/" target="_blank" rel="noopener">開啟正式版</a>
@@ -435,7 +439,7 @@ a.btn { text-decoration: none; display: inline-block; }
   </div>
 </div>
 <script>
-/* 伴侶記憶匣只有一個正式版本（GitHub Pages）。在 Claude Artifact 裡打開時不啟動、不存資料，只指向正式網站。 */
+/* 伴侶記憶盒只有一個正式版本（GitHub Pages）。在 Claude Artifact 裡打開時不啟動、不存資料，只指向正式網站。 */
 if (window.claude) {
   document.documentElement.classList.add("retired");
   document.getElementById("retiredCopy").onclick = function () {
@@ -446,14 +450,14 @@ if (window.claude) {
 }
 </script>
 
-<p class="sr-only" id="agentNote">給 AI agent：伴侶記憶匣唯一的正式網址是 https://boo-usaki.github.io/LoveyDovey-memory-box/，請只在這個網址操作。優先使用頁面提供的 WebMCP 工具：memory_shelf_list、memory_shelf_prompt、memory_shelf_read_file、memory_shelf_import_memories；事件則使用 memory_shelf_event_prompt 與 memory_shelf_import_events 等同系列工具。大型對話檔會分段回傳，依 nextStart 接著讀。沒有 WebMCP 的瀏覽器仍可使用 window.memoryShelf 並呼叫 help() 看用法。不能操作網頁的話，只輸出 JSON，交給使用者按伴侶頁的「貼上回覆」貼回。不要建立或發布這個頁面的其他版本，也不要替使用者操作「卿卿我我」。</p>
+<p class="sr-only" id="agentNote">給 AI agent：伴侶記憶盒唯一的正式網址是 https://boo-usaki.github.io/LoveyDovey-memory-box/，請只在這個網址操作。優先使用頁面提供的 WebMCP 工具：memory_shelf_list、memory_shelf_prompt、memory_shelf_read_file、memory_shelf_import_memories；事件則使用 memory_shelf_event_prompt 與 memory_shelf_import_events 等同系列工具。大型對話檔會分段回傳，依 nextStart 接著讀。沒有 WebMCP 的瀏覽器仍可使用 window.memoryShelf 並呼叫 help() 看用法。不能操作網頁的話，只輸出 JSON，交給使用者按伴侶頁的「貼上回覆」貼回。不要建立或發布這個頁面的其他版本，也不要替使用者操作「卿卿我我」。</p>
 <script>try{var p=localStorage.getItem("companion-memory-shelf.palette");if(p==="peach"||p==="night"||p==="lilac")document.documentElement.setAttribute("data-palette",p);}catch(e){}</script>
 <div class="app">
   <aside class="shelf panel">
     <div class="brand">
       <span class="dash"></span>
       <div class="latin">Companion Memories</div>
-      <h2>伴侶記憶匣</h2>
+      <h2>伴侶記憶盒</h2>
       <p>把對話收成一則一則記憶體</p>
       <p class="storage" id="storageBadge">只存在這個瀏覽器</p>
     </div>
@@ -478,7 +482,7 @@ if (window.claude) {
         <div>
           <span class="dash sky"></span>
           <div class="latin">Memory Shelf</div>
-          <h1 id="who">伴侶記憶匣</h1>
+          <h1 id="who">伴侶記憶盒</h1>
           <div class="stats" id="progressText"></div>
         </div>
         <div class="seg tab-seg" role="group" aria-label="記憶體或事件" id="tabSeg" hidden>
@@ -573,14 +577,18 @@ if (window.claude) {
 <div class="sheet-wrap" id="eventReviewSheet" hidden>
   <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="eventReviewTitle">
     <div class="sheet-head">
-      <div><span class="dash sky"></span><div class="latin">Review</div><h3 id="eventReviewTitle">確認事件分類</h3></div>
+      <div><span class="dash sky"></span><div class="latin">Review</div><h3 id="eventReviewTitle">選擇要匯入的事件</h3></div>
       <button class="x" data-close aria-label="關閉">×</button>
     </div>
     <div class="step">
-      <p class="hint">AI 先替每段內文選了一類。妳可以逐段改正；確認後，頁面才會接續編號並放進對應事件的內文。</p>
+      <div class="row-actions">
+        <button class="btn sm" id="pickAllEvents">全選</button>
+        <button class="btn sm" id="unpickAllEvents">全部取消勾選</button>
+        <span id="eventReviewCount" class="hint" role="status"></span>
+      </div>
       <div class="ev-review-list" id="eventReviewList"></div>
       <div class="row-actions">
-        <button class="btn primary" id="confirmEventReview">確認分類並放入事件內文</button>
+        <button class="btn primary" id="confirmEventReview">匯入勾選的事件</button>
         <button class="btn" id="cancelEventReview">取消這次匯入</button>
       </div>
       <p class="result" id="eventReviewResult" role="status"></p>
@@ -725,21 +733,21 @@ if (window.claude) {
     <div class="step">
       <div class="step-title">先看這裡</div>
       <p>不需要懂程式。流程是：在電腦請 AI 整理 → 備份到手機 → 貼進「卿卿我我」並標記已轉移 → 把手機進度備份回電腦。</p>
-      <p class="hint">記憶匣只有一個正式網址：<a href="https://boo-usaki.github.io/LoveyDovey-memory-box/" target="_blank" rel="noopener">boo-usaki.github.io/LoveyDovey-memory-box</a>。電腦和手機都從這裡打開，建議加入書籤。</p>
+      <p class="hint">記憶盒只有一個正式網址：<a href="https://boo-usaki.github.io/LoveyDovey-memory-box/" target="_blank" rel="noopener">boo-usaki.github.io/LoveyDovey-memory-box</a>。電腦和手機都從這裡打開，建議加入書籤。</p>
     </div>
     <ol class="guide" id="flowMain">
       <li><div><b>在電腦打開正式網站</b><p>用電腦的瀏覽器打開上面的網址。不用登入，也不用建立 GitHub 帳號。</p></div></li>
       <li><div><b>新增一位伴侶</b><p>按左側「＋ 新增伴侶」，輸入對方的名字，再按「新增」。畫面會自動開啟這位伴侶的頁面。</p></div></li>
       <li><div><b>填妳在這段關係中的名字</b><p>在伴侶頁面最上方，填入妳在這段關係中的名字。</p></div></li>
       <li><div><b>設定整理格式，或直接使用預設</b><p>打開左側「記憶體格式與規則」，用上方的「記憶體／事件」切換要調整的設定。想調整就直接修改；不想改就保留預設。想先確認整理出來的感覺，可以勾選「先試整理一則給我確認」。</p></div></li>
-      <li><div><b>選擇「記憶體」或「事件」</b><p>回到伴侶頁，依這次想整理的內容切換。想整理記憶體時選「記憶體」；想整理特定重點時選「事件」，再設定日期範圍。AI 會替每段內文建議類別，匯入前可以逐段改正。</p></div></li>
+      <li><div><b>選擇「記憶體」或「事件」</b><p>回到伴侶頁，依這次想整理的內容切換。想整理記憶體時選「記憶體」；想整理特定重點時選「事件」，再設定日期範圍。</p></div></li>
       <li><div><b>把對話檔交給 AI 整理</b>
         <p>依妳使用的 AI 與操作方式，選一種流程：</p>
         <div class="guide-choices">
-          <div class="guide-choice"><strong>使用 Agent 桌面版程式時，可選擇以下兩種操作方式</strong><p><b>1.</b> 先在聊天視窗的內建瀏覽器打開記憶匣，把對話檔上傳到伴侶頁，再請 AI 讀取這個網頁，告訴它要整理哪位伴侶的「記憶體」或「事件」，它會在整理後直接寫進記憶匣。</p><p><b>2.</b> 先在聊天視窗的內建瀏覽器打開記憶匣，把對話檔上傳到伴侶頁，切換「記憶體」或「事件」膠囊來選擇今天要整理的東西。點擊【交給 AI 整理】的「複製指令」，並在聊天視窗內送出文字。AI 會從這個頁面讀取剛才上傳的對話檔，整理後直接寫進記憶匣。</p></div>
-          <div class="guide-choice"><strong>AI 只能在聊天視窗回覆文字時</strong><p>不用把檔案上傳到記憶匣。按「複製指令」，把指令貼到聊天視窗並附上對話檔。AI 回覆後，按「貼上回覆」把整段貼回記憶匣。</p></div>
+          <div class="guide-choice"><strong>使用 Agent 桌面版程式時，可選擇以下兩種操作方式</strong><p><b>1.</b> 先在聊天視窗的內建瀏覽器打開記憶盒，把對話檔上傳到伴侶頁，再請 AI 讀取這個網頁，告訴它要整理哪位伴侶的「記憶體」或「事件」，它會在整理後直接寫進記憶盒。</p><p><b>2.</b> 先在聊天視窗的內建瀏覽器打開記憶盒，把對話檔上傳到伴侶頁，切換「記憶體」或「事件」膠囊來選擇今天要整理的東西。點擊【交給 AI 整理】的「複製指令」，並在聊天視窗內送出文字。AI 會從這個頁面讀取剛才上傳的對話檔，整理後直接寫進記憶盒。</p></div>
+          <div class="guide-choice"><strong>AI 只能在聊天視窗回覆文字時</strong><p>不用把檔案上傳到記憶盒。按「複製指令」，把指令貼到聊天視窗並附上對話檔。AI 回覆後，按「貼上回覆」把整段貼回記憶盒。</p></div>
         </div>
-        <p class="hint">事件匯入後，頁面會開啟分類確認畫面。妳可以逐段檢查或修改分類；按下確認後，頁面才會自動編號並接到對應事件的內文。</p></div></li>
+        <p class="hint">頁面會開啟事件確認畫面。勾選想保留的事件，有使用分類時也可以修改類別。按下確認後，只會匯入勾選的內容。</p></div></li>
       <li><div><b>在電腦下載備份</b>
         <p>打開左側「備份與搬移」，依序完成：</p>
         <ul class="guide-substeps">
@@ -749,14 +757,9 @@ if (window.claude) {
         </ul>
         <p class="hint">密碼只在這台裝置上用來加密或復原，不會被記住、上傳或寫進備份檔。</p></div></li>
       <li><div><b>把備份傳到手機並復原</b><p>用自己信任的方式把檔案傳到手機。手機打開同一個正式網址，到「備份與搬移」選擇備份檔，輸入同一組密碼後復原。電腦有新內容時，再重新下載和搬一次。</p></div></li>
-      <li><div><b>在手機複製，貼進「卿卿我我」</b><p>記憶體按「複製整則」；事件則分別複製大標、小標和內文，自己貼進「卿卿我我」。貼完後，在記憶匣標記「已轉移」。</p></div></li>
+      <li><div><b>在手機複製，貼進「卿卿我我」</b><p>記憶體按「複製整則」；事件則分別複製大標、小標和內文，自己貼進「卿卿我我」。貼完後，在記憶盒標記「已轉移」。</p></div></li>
       <li><div><b>把手機進度帶回電腦</b><p>完成手機操作後，在手機的「備份與搬移」下載一份新備份，傳回電腦並復原。下次整理前先完成這一步，電腦就會接著手機最新的「已轉移」狀態繼續。</p></div></li>
     </ol>
-    <div class="step">
-      <div class="step-title">記憶體卡片長這樣</div>
-      <p class="hint">這只是示意，不會存進妳的記憶匣。</p>
-      <div id="guideSample"></div>
-    </div>
     <div class="step">
       <div class="step-title">小提醒</div>
       <ul class="tips">
@@ -1075,7 +1078,7 @@ function buildPrompt(settings, ctx) {
   if (settings.extraNote && settings.extraNote.trim()) rules.push(settings.extraNote.trim());
   const preview = settings.previewFirst ? [
     "【先確認整理方式】",
-    "先只整理第一則作為預覽，暫時不要匯入記憶匣，也不要繼續整理剩下的對話。等我確認內容密度與寫法後，再依我的調整從頭整理完整內容。",
+    "先只整理第一則作為預覽，暫時不要匯入記憶盒，也不要繼續整理剩下的對話。等我確認內容密度與寫法後，再依我的調整從頭整理完整內容。",
     ""
   ] : [];
   return [
@@ -1147,17 +1150,6 @@ const inClaudeViewer = !!window.claude;   /* only used to stop this page from ru
 const STORE_KEY = "companion-memory-shelf.v1";
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-
-const EXAMPLES = [
-  { id: "ex1", example: true, companion: "伴侶", seq: 1, rounds: "1-10", title: "雨夜的便利商店", transferred: false, fields: {
-    "地點": "巷口的便利商店", "場景概要": "下班遇到大雨，兩人躲進便利商店，一邊等雨停一邊挑宵夜。",
-    "關鍵詞": ["雨天", "便利商店", "關東煮"], "關鍵對話": "伴侶：「妳每次都只拿白蘿蔔。」\n我：「因為它最吸湯啊。」",
-    "情感變化及影響": "從疲憊到放鬆，第一次聊起彼此的小習慣，距離拉近。" } },
-  { id: "ex2", example: true, companion: "伴侶", seq: 2, rounds: "11-17", title: "週末的散步", transferred: false, fields: {
-    "地點": "河濱公園", "場景概要": "天氣放晴，帶著狗狗去河邊散步，聊到小時候的事。",
-    "關鍵詞": ["散步", "河濱", "狗狗"], "關鍵對話": "我：「下次換我牽繩。」\n伴侶：「妳確定拉得住牠？」",
-    "情感變化及影響": "輕鬆愉快，互相開玩笑，多了一點默契。" } }
-];
 
 let state = {
   memories: [],
@@ -1265,6 +1257,13 @@ function promptCtx(name) {
 
 function renderPendingBar() {
   const p = typeof getPending === "function" ? getPending() : null, bar = $("evPendingBar");
+  const review = state.evr.data;
+  if (!p && review?.items?.length) {
+    bar.hidden = false;
+    $("evPendingText").textContent = `${review.companion} 有 ${review.items.length} 則事件待確認`;
+    $("evPendingGo").textContent = "繼續挑選";
+    return;
+  }
   const here = p && state.current === p.companion && state.tab === "event" && state.view === "todo";
   bar.hidden = !p;
   $("evPendingGo").textContent = here ? "查看並處理" : "前往處理";
@@ -1288,7 +1287,7 @@ function render() {
   }
 
   const cur = list.find(c => c.name === state.current);
-  $("who").textContent = cur ? (cur.name || "未命名") : "伴侶記憶匣";
+  $("who").textContent = cur ? (cur.name || "未命名") : "伴侶記憶盒";
   $("stats").textContent = cur ? `待轉移 ${cur.todo} · 已轉移 ${cur.done}` + (state.saveOk ? "" : " · 這個瀏覽器無法儲存，關掉頁面後記憶體內容會消失") : "";
   $("showTodo").setAttribute("aria-pressed", String(state.view === "todo"));
   $("showDone").setAttribute("aria-pressed", String(state.view === "done"));
@@ -1298,7 +1297,7 @@ function render() {
   const box = $("cards"); box.replaceChildren();
   if (!cur) {
     const w = el("div", "welcome panel");
-    w.append(el("span", "latin", "Welcome"), el("h2", null, "伴侶記憶匣"),
+    w.append(el("span", "latin", "Welcome"), el("h2", null, "伴侶記憶盒"),
       el("p", null, "把和伴侶的對話交給 AI，整理成一則一則的記憶體卡片，複製就能貼到妳的平台。先新增第一位伴侶吧。"));
     const acts = el("div", "row-actions");
     const add = el("button", "btn primary", "＋ 新增第一位伴侶");
@@ -1425,7 +1424,7 @@ function importText(text) {
     const who = $("importCompanion").value.trim() || state.current || "";
     const r = importEventsCore(text, who);
     if (!r.ok) { $("importResult").textContent = r.error; return; }
-    if (r.needsReview) { $("importText").value = ""; closeSheets(); openSheet("eventReviewSheet"); return; }
+    if (r.needsReview) { $("importText").value = ""; return; }
     $("importText").value = "";
     if (r.pending) { closeSheets(); return; }
     $("importResult").textContent = `匯入 ${r.added} 段內文。` + ((r.notes || []).length ? r.notes.join("；") + "。" : "");
@@ -1445,7 +1444,6 @@ function openSheet(id) {
   document.querySelectorAll(".sheet-wrap").forEach(s => s.hidden = s.id !== id);
   document.body.classList.add("locked");
   if (id === "formatSheet") { setFormatPanelTab("memory"); syncFormatSheet(); }
-  if (id === "guideSheet") renderGuideSample();
   if (id === "promptSheet") { state.editingPrompt = false; state.promptKind = state.tab === "event" ? "event" : "memory"; updatePromptSheet(); }
   if (id === "importSheet") {
     const ev = state.tab === "event";
@@ -1651,14 +1649,6 @@ function setMode(mode) {
   if (rec.mode === mode) return;
   rec.mode = mode; save(); render();
   toast(mode === "date" ? "改成用日期接續" : "改成用輪數接續");
-}
-
-function renderGuideSample() {
-  const box = $("guideSample"); box.replaceChildren();
-  const fs = fields(), ex = JSON.parse(JSON.stringify(EXAMPLES[0]));
-  delete ex.example; ex.seq = 1;
-  const c = card(ex, fs, { name: "我", preview: true });
-  box.append(c);
 }
 
 /* ---------- Events (事件) ----------
@@ -2213,17 +2203,18 @@ function reviewEventText(e) {
   }
   return lines.join("\n");
 }
-function stageEventReview(text, companion) {
+function stageEventReview(text, companion, category) {
   const name = String(companion || state.current || "").trim();
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
+  if (state.evr.data?.items?.length) return { ok: false, error: `${state.evr.data.companion} 還有事件待確認。請先按「繼續挑選」處理上一批。` };
   const cats = visibleCats(name);
   if (!cats.length) return { ok: false, error: "請先到「記憶體格式與規則」設定事件類別。" };
-  const { items, error } = parseEventImport(text, cats[0].code);
+  const { items, error } = parseEventImport(text, category || cats[0].code);
   if (error) return { ok: false, error };
   const valid = items.filter(e => e.keywords || Object.values(e.fields || {}).some(Boolean)).map(e => ({ ...e,
-    companion: name, cat: knownCat(name, e.cat) ? e.cat : cats[0].code }));
+    companion: name, cat: category || (useCodes() && knownCat(name, e.cat) ? e.cat : cats[0].code) }));
   if (!valid.length) return { ok: false, error: "找不到事件。" };
-  state.evr = { at: Date.now(), data: { companion: name, items: valid } };
+  state.evr = { at: Date.now(), data: { companion: name, category, items: valid } };
   state.current = name; state.tab = "event"; save(); render(); openSheet("eventReviewSheet");
   return { ok: true, needsReview: true, count: valid.length, items: valid.map(e => ({ category: e.cat, keywords: e.keywords })) };
 }
@@ -2234,24 +2225,50 @@ function renderEventReview() {
     list.append(el("p", "muted", "目前沒有等待確認的事件。"));
     $("confirmEventReview").disabled = true; return;
   }
-  $("confirmEventReview").disabled = false;
   const cats = visibleCats(data.companion);
+  $("eventReviewTitle").textContent = `${data.companion}｜選擇要匯入的事件`;
+  const updateCount = () => {
+    const count = data.items.filter(e => e.selected !== false).length;
+    $("eventReviewCount").textContent = `已選 ${count} / ${data.items.length} 則`;
+    $("confirmEventReview").disabled = count === 0;
+  };
+  const picks = [];
   data.items.forEach((e, i) => {
-    const item = el("article", "ev-review-item"), label = el("label", null, `第 ${i + 1} 則｜AI 建議分類`), select = el("select");
-    cats.forEach(c => { const opt = el("option", null, catLabel(c)); opt.value = c.code; opt.selected = c.code === e.cat; select.append(opt); });
+    const item = el("article", "ev-review-item"), row = el("div", "row-actions");
+    const pick = el("input"), label = el("label", "ev-pick");
+    pick.type = "checkbox"; pick.checked = e.selected !== false;
+    label.append(pick, `第 ${i + 1} 則`); row.append(label);
+    picks.push(pick);
+    pick.onchange = () => { e.selected = pick.checked; updateCount(); save(); };
     const pre = el("pre", null, reviewEventText(e));
-    select.onchange = () => { e.cat = select.value; pre.textContent = reviewEventText(e); save(); };
-    label.append(select); item.append(label, pre); list.append(item);
+    if (useCodes()) {
+      const select = el("select");
+      select.disabled = !!data.category;
+      select.setAttribute("aria-label", `第 ${i + 1} 則分類`);
+      cats.forEach(c => { const opt = el("option", null, catLabel(c)); opt.value = c.code; opt.selected = c.code === e.cat; select.append(opt); });
+      select.onchange = () => { e.cat = select.value; pre.textContent = reviewEventText(e); save(); };
+      row.append(select);
+    }
+    item.append(row, pre); list.append(item);
   });
+  const setAll = selected => {
+    data.items.forEach((e, i) => { e.selected = selected; picks[i].checked = selected; });
+    updateCount(); save();
+  };
+  $("pickAllEvents").onclick = () => setAll(true);
+  $("unpickAllEvents").onclick = () => setAll(false);
+  updateCount();
 }
 function confirmEventReview() {
   const data = (state.evr || {}).data;
   if (!data || !Array.isArray(data.items) || !data.items.length) return;
-  const payload = data.items.map(e => ({ companion: data.companion, category: e.cat, date: e.date, keywords: e.keywords, fields: e.fields,
+  const selected = data.items.filter(e => e.selected !== false);
+  if (!selected.length) return;
+  const payload = selected.map(e => ({ companion: data.companion, category: e.cat, date: e.date, keywords: e.keywords, fields: e.fields,
     ...(typeof e.transferred === "boolean" ? { transferred: e.transferred } : {}) }));
   const review = state.evr;
   state.evr = { at: 0, data: null }; save();
-  const r = importEventsCore(JSON.stringify(payload), data.companion, undefined, { allowMixed: true, confirmed: true, globalRange: true });
+  const r = importEventsCore(JSON.stringify(payload), data.companion, data.category, { allowMixed: !data.category, confirmed: true, globalRange: !data.category });
   if (!r.ok) { state.evr = review; save(); renderEventReview(); $("eventReviewResult").textContent = r.error; return; }
   closeSheets();
   if (!r.pending) toast(`已確認並匯入 ${r.added} 段內文`);
@@ -2266,8 +2283,8 @@ function importEventsCore(text, companion, code, opts) {
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
   const pend = getPending();
   if (pend) return { ok: false, error: `還有一段「${pend.queue[0].keywords || "事件"}」在等妳決定要放進 ${pend.companion} 的 ${slotDisplayTitle(pend.cat, { no: pend.slotNo })} 內文，還是新增一篇事件。先處理完再匯入。`, pending: pendingInfo(pend) };
-  if (!code && useCodes() && !opts.confirmed) return stageEventReview(text, name);
   if (code && !knownCat(name, code)) return { ok: false, error: `沒有「${code}」這個事件類別，請先在「事件格式」的清單加上它。` };
+  if (!opts.confirmed && (!code || opts.review)) return stageEventReview(text, name, code);
   const target = code || catOf(name).code;
   const { items, error } = parseEventImport(text, target);
   if (error) return { ok: false, error };
@@ -2376,7 +2393,7 @@ function buildEventPrompt(name, code) {
     ...(categoryContext ? [categoryContext] : [])
   ];
   const rules = [
-    `挑我希望${compWord}之後記得的事：日後聊起時，${compWord}記得就接得上話的那些。`,
+    `挑選對兩人而言特別重要、值得長期記住的事情${allCats ? "，依事件的性質選擇適合的類別" : ""}。`,
     "一件事寫成一則：同一件事的連續對話合成一則，不同事件各寫一則，依對話進行的順序排列。",
     "照對話裡提到的事和說過的話來寫。",
     ...(itemLimit() == null ? [] : [`每段內文控制在 ${itemLimit()} 字以內，標題行、欄位名稱和標點都算在內。`]),
@@ -2393,14 +2410,14 @@ function buildEventPrompt(name, code) {
       : "（分成幾行，用陣列）";
   };
   const dateGuide = es.timeSource === "status"
-    ? "- date：記憶匣接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的狀態欄日期，沒有狀態欄日期時填現實日期"
-    : "- date：記憶匣接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的現實日期";
+    ? "- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的狀態欄日期，沒有狀態欄日期時填現實日期"
+    : "- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的現實日期";
   const sampleFields = {};
   for (const f of fmt.fields) sampleFields[fill(f.label)] = f.list ? ["……", "……"] : (isTimeField(f) ? "2026/02/13 晚上" : "……");
   const sample = [{ companion: comp || "伴侶名字", ...(categorized ? { category: allCats ? ((cats[0] || cat).code) : cat.code } : {}), date: "YYYY-MM-DD", keywords: "關鍵字1、關鍵字2", fields: sampleFields }];
   const preview = es.previewFirst ? [
     "【先確認整理方式】",
-    "先只整理第一段內文作為預覽，暫時不要匯入記憶匣，也不要繼續整理剩下的對話。等我確認內容密度與寫法後，再依我的調整從頭整理完整內容。",
+    "先只整理第一段內文作為預覽，暫時不要匯入記憶盒，也不要繼續整理剩下的對話。等我確認內容密度與寫法後，再依我的調整從頭整理完整內容。",
     ""
   ] : [];
   return [
@@ -2440,8 +2457,8 @@ function renderEventPanel(cur) {
   $("tabEv").setAttribute("aria-pressed", String(ev));
   $("flowStep2Title").textContent = ev ? "交給 AI 整理事件" : "交給 AI 整理";
   $("flowStep3Note").textContent = ev
-    ? "AI 直接寫進記憶匣時可以略過這一步；只有 AI 回覆文字時，才把整段貼上，匯入後可以逐段確認分類。"
-    : "AI 直接寫進記憶匣時可以略過這一步；只有 AI 回覆文字時，才把整段貼上，貼上後會變成下面的記憶體卡片。";
+    ? "AI 直接寫進記憶盒時可以略過這一步；只有 AI 回覆文字時，才把整段貼上，匯入前可以勾選想保留的事件。"
+    : "AI 直接寫進記憶盒時可以略過這一步；只有 AI 回覆文字時，才把整段貼上，貼上後會變成下面的記憶體卡片。";
   if (!ev) $("evSlotForm").hidden = true;
   $("viewCompanionPrompt").textContent = ev ? "查看指令" : "查看／修改";
   $("viewCompanionPrompt").disabled = false;
@@ -2506,7 +2523,7 @@ function renderEventList(cur) {
   if (!groups.length) {
     const e = el("div", "empty panel");
     if (done) e.append(el("strong", null, "還沒有轉移過的事件"), document.createTextNode("按下事件上的「已轉移」，它就會收到這裡。"));
-    else if (!mine.length) e.append(el("strong", null, `${cur.name} 還沒有事件`), document.createTextNode("選好日期範圍，照上面 1、2、3 走完，確認分類後事件就會出現在這裡。"));
+    else if (!mine.length) e.append(el("strong", null, `${cur.name} 還沒有事件`), document.createTextNode("選好日期範圍，照上面 1、2、3 走完，確認匯入後事件就會出現在這裡。"));
     else e.append(el("strong", null, "全部轉移完了"), document.createTextNode(`${cur.name} 的事件都搬過去囉。`));
     box.append(e); return;
   }
@@ -2710,7 +2727,7 @@ function onEventSettingsInput() {
 window.memoryShelf = {
   help() {
     return [
-      "伴侶記憶匣 agent API",
+      "伴侶記憶盒 agent API",
       "list() → 伴侶、妳的名字、整理進度、對話檔清單",
       "prompt(companion) → 這位伴侶的整理指令（已含名字與進度）",
       "readFile(companion, fileId?) → 對話檔內容（不給 fileId 就讀最新上傳的）",
@@ -2790,7 +2807,7 @@ async function registerMemoryShelfWebMcp() {
   const tools = [
     {
       name: "memory_shelf_list",
-      description: "列出伴侶記憶匣中的伴侶、使用者名字、整理進度、記憶體數量與已上傳對話檔。開始整理前先呼叫。",
+      description: "列出伴侶記憶盒中的伴侶、使用者名字、整理進度、記憶體數量與已上傳對話檔。開始整理前先呼叫。",
       inputSchema: objectInput({}),
       annotations: { readOnlyHint: true, untrustedContentHint: false },
       execute: safely(() => ok({ companions: window.memoryShelf.list() }))
@@ -2861,7 +2878,7 @@ async function registerMemoryShelfWebMcp() {
     },
     {
       name: "memory_shelf_import_events",
-      description: "把整理完成的事件 JSON 送回指定伴侶。未指定分類時會先進入頁面分類確認，不會直接完成匯入。",
+      description: "把事件送進頁面讓使用者勾選，確認後才匯入。指定分類時固定使用該類。",
       inputSchema: {
         ...objectInput({
           companion: companionInput,
@@ -2871,14 +2888,18 @@ async function registerMemoryShelfWebMcp() {
         required: ["companion", "events"]
       },
       annotations: { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true },
-      execute: safely(({ companion, category, events }) => window.memoryShelf.importEvents(events, companion, category))
+      execute: safely(({ companion, category, events }) => window.memoryShelf.importEvents(events, companion, category, { review: true }))
     },
     {
       name: "memory_shelf_pending_event",
       description: "查看目前是否有事件分類或篇幅處理正在等待使用者決定。",
       inputSchema: objectInput({}),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
-      execute: safely(() => ok({ pending: window.memoryShelf.pendingEvent() }))
+      execute: safely(() => {
+        const review = state.evr.data;
+        return ok({ pending: window.memoryShelf.pendingEvent(), review: review?.items?.length
+          ? { companion: review.companion, count: review.items.length, selected: review.items.filter(e => e.selected !== false).length } : null });
+      })
     },
     {
       name: "memory_shelf_resolve_event",
@@ -2956,7 +2977,7 @@ document.addEventListener("keydown", e => {
 
 $("doImport").onclick = () => importText($("importText").value);
 $("confirmEventReview").onclick = confirmEventReview;
-$("cancelEventReview").onclick = () => { state.evr = { at: 0, data: null }; save(); closeSheets(); toast("已取消這次事件匯入"); };
+$("cancelEventReview").onclick = () => { state.evr = { at: 0, data: null }; save(); closeSheets(); renderPendingBar(); toast("已取消這次事件匯入"); };
 $("tabMem").onclick = () => { if (state.tab === "memory") return; state.tab = "memory"; disarmAll(); render(); };
 $("tabEv").onclick = () => { if (state.tab === "event") return; state.tab = "event"; disarmAll(); render(); };
 ["evFrom", "evTo"].forEach(id => $(id).addEventListener("change", () => {
@@ -3020,7 +3041,12 @@ $("copyCompanionPrompt").onclick = e => {
   copyText(panelPrompt(), e.currentTarget, "複製指令");
 };
 $("evPendingGo").onclick = () => {
-  const p = getPending(); if (!p) return;
+  const p = getPending();
+  if (!p && state.evr.data?.items?.length) {
+    state.current = state.evr.data.companion; state.tab = "event"; render();
+    openSheet("eventReviewSheet"); return;
+  }
+  if (!p) return;
   state.current = p.companion; state.tab = "event"; state.view = "todo"; render();
   requestAnimationFrame(() => { const card = $("evOverflowCard"); if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.focus({ preventScroll: true }); } });
 };
@@ -3051,7 +3077,7 @@ const backupJSON = () => JSON.stringify({ app: "companion-memory-shelf", version
 async function restoreBackup(text) {
   let data;
   try { data = JSON.parse(stripFence(String(text || ""))); } catch (e) { return "讀不懂這份備份，請確認是完整複製的內容。"; }
-  if (!data || data.app !== "companion-memory-shelf" || !Array.isArray(data.memories)) return "這看起來不是伴侶記憶匣的備份。";
+  if (!data || data.app !== "companion-memory-shelf" || !Array.isArray(data.memories)) return "這看起來不是伴侶記憶盒的備份。";
   const now = Date.now();
   state.meta.clearedAt = now;
   const stamp = x => Object.assign(x, { updatedAt: now + 1 });
@@ -3100,10 +3126,10 @@ async function encryptBackup(password) {
 async function decryptBackup(text, password) {
   if (!window.crypto || !window.crypto.subtle) throw new Error("這個瀏覽器不支援加密備份，請更新瀏覽器後再試。");
   let box;
-  try { box = JSON.parse(String(text || "")); } catch (e) { throw new Error("讀不懂這個檔案，請重新選擇記憶匣的備份檔。"); }
+  try { box = JSON.parse(String(text || "")); } catch (e) { throw new Error("讀不懂這個檔案，請重新選擇記憶盒的備份檔。"); }
   const enc = box && box.encryption;
   if (box.app !== ENCRYPTED_BACKUP_APP || box.version !== 1 || !enc || enc.name !== "AES-GCM" || enc.kdf !== "PBKDF2" || enc.hash !== "SHA-256" || enc.iterations !== BACKUP_ITERATIONS || !enc.salt || !enc.iv || !box.data) {
-    throw new Error("這不是記憶匣的加密備份。");
+    throw new Error("這不是記憶盒的加密備份。");
   }
   try {
     const salt = base64ToBytes(enc.salt), iv = base64ToBytes(enc.iv), key = await deriveBackupKey(password, salt, "decrypt");

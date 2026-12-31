@@ -1,10 +1,10 @@
-# 伴侶記憶匣 · 整理指令
+# 伴侶記憶盒 · 整理指令
 
 > 給 AI agent：使用者請你讀這份檔案時，照下面的指令整理使用者提供的對話檔，
-> 把結果存成一個 `.json` 檔（或直接回覆 JSON），讓使用者匯入「伴侶記憶匣」頁面。
+> 把結果存成一個 `.json` 檔（或直接回覆 JSON），讓使用者匯入「伴侶記憶盒」頁面。
 > 這份是預設格式；使用者若在頁面上修改了格式，會另外給你目前使用的版本，以那份為準。
 >
-> 伴侶記憶匣只有一個正式網址：**https://boo-usaki.github.io/LoveyDovey-memory-box/**。要操作頁面時，只在這個網址操作。
+> 伴侶記憶盒只有一個正式網址：**https://boo-usaki.github.io/LoveyDovey-memory-box/**。要操作頁面時，只在這個網址操作。
 
 請幫我把附件中我和伴侶的對話，整理成一則一則的記憶體。
 
@@ -74,7 +74,7 @@
 1. WebMCP 呼叫 `memory_shelf_set_event_range`；或用 `memoryShelf.setEventRange("伴侶名字", "", "2026-02-01", "2026-02-20")` 設定日期範圍（「到」可以留空）
 2. WebMCP 呼叫 `memory_shelf_event_prompt`；或用 `memoryShelf.eventPrompt("伴侶名字")` 取得事件整理與分類指令 —— 以這份為準
 3. 呼叫 `memory_shelf_read_file` 分段讀對話檔；或用 `await memoryShelf.readFile("伴侶名字")` 讀取，照指令整理成 JSON 陣列；指令若要求先試整理一段，先在對話中顯示預覽並等使用者確認，不要先寫入
-4. WebMCP 呼叫 `memory_shelf_import_events`；或用 `memoryShelf.importEvents(JSON, "伴侶名字")` 送進分類確認畫面。**先停下來讓使用者逐段確認或改正 AI 建議的類別**；使用者按下確認後，頁面才會自動接續編號並放進對應事件的內文
+4. WebMCP 呼叫 `memory_shelf_import_events`，或用 `memoryShelf.importEvents(JSON, "伴侶名字")` 送進事件確認畫面。**先停下來讓使用者勾選要保留的事件，並視需要修改分類**。按「匯入勾選的事件」後，頁面才會替勾選的內容接續編號。若使用者關閉視窗，按「繼續挑選」即可接回原批次。
 5. 使用者有設定字數上限，而且確認後出現 `pending` 時，代表下一段超過每段內文的字數上限，或目前這篇事件的內文放不下。依畫面或 `pending.ask` 處理，不要自己決定：
    - 改短一點放進這篇：照 `pending.room` 的字數把那段內文精簡，呼叫 `memoryShelf.resolveEventOverflow("fit", 精簡後的文字)`（第一行保留標題行）
    - 新增一篇事件：呼叫 `memoryShelf.resolveEventOverflow("new")`（`pending.canOpenNew` 是 false 時，代表內容必須改短）
@@ -99,10 +99,10 @@
 ]
 ```
 
-其中 `date` 是記憶匣接續整理用的日期，不會寫進事件內文；`fields` 裡的「時間」才是使用者事件格式中看得到的內容。兩者都依頁面選擇使用現實時間或狀態欄時間；選狀態欄時間但對話沒有提供時，改用現實時間。
+其中 `date` 是記憶盒接續整理用的日期，不會寫進事件內文；`fields` 裡的「時間」才是使用者事件格式中看得到的內容。兩者都依頁面選擇使用現實時間或狀態欄時間；選狀態欄時間但對話沒有提供時，改用現實時間。
 
 ## 不要做的事
 
-- 不要在正式網址以外的地方操作或寫入記憶匣，也不要嘗試寫入 Claude 資料庫或其他儲存位置；資料只透過正式網址的 `window.memoryShelf` 或使用者的「貼上回覆」進入記憶匣。
+- 不要在正式網址以外的地方操作或寫入記憶盒，也不要嘗試寫入 Claude 資料庫或其他儲存位置；資料只透過正式網址的 `window.memoryShelf` 或使用者的「貼上回覆」進入記憶盒。
 - 不要建立或發布 Artifact、其他網站或這個頁面的副本。
 - 不要替使用者操作伴侶 App（例如卿卿我我）。把內容貼進伴侶 App、按「已轉移」、從手機下載新備份並回到電腦復原，都由使用者自己操作。

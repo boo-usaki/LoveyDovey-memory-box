@@ -1,4 +1,4 @@
-// 伴侶記憶匣自動測試設定。說明見 TESTING.md。
+// 伴侶記憶盒自動測試設定。說明見 TESTING.md。
 const { defineConfig, devices } = require('@playwright/test');
 const fs = require('fs');
 

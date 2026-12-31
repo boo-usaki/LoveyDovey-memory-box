@@ -1,4 +1,4 @@
-// 伴侶記憶匣自動測試：直接開啟 repo 裡的 index.html，模擬使用者與 agent 的操作。
+// 伴侶記憶盒自動測試：直接開啟 repo 裡的 index.html，模擬使用者與 agent 的操作。
 // 執行方式見 TESTING.md。測試不會連到外部服務，也不需要帳號或金鑰。
 const { test, expect } = require('@playwright/test');
 const path = require('path');
@@ -94,7 +94,7 @@ test.describe('記憶體', () => {
     });
     await expect(page.locator('#promptNote')).toBeHidden();
     await expect(page.locator('#promptNote')).toHaveText('');
-    await expect(page.locator('#flowStep3Note')).toContainText('AI 直接寫進記憶匣時可以略過這一步');
+    await expect(page.locator('#flowStep3Note')).toContainText('AI 直接寫進記憶盒時可以略過這一步');
 
     const guide = page.locator('#guideSheet');
     await expect(guide).toContainText('使用 Agent 桌面版程式時，可選擇以下兩種操作方式');
@@ -103,6 +103,9 @@ test.describe('記憶體', () => {
     await expect(guide).toContainText('點擊【交給 AI 整理】的「複製指令」');
     await expect(guide).toContainText('AI 只能在聊天視窗回覆文字時');
     await expect(guide).not.toContainText('妳不用複製指令');
+    await expect(guide).not.toContainText('記憶體卡片長這樣');
+    await expect(guide).not.toContainText('雨夜的便利商店');
+    await expect(page.locator('#guideSample')).toHaveCount(0);
 
     await page.evaluate(() => {
       companionRecord('測試伴侶A').files = [{ id: 'test-file', name: '測試伴侶A對話.txt', size: 1234, uploadedAt: new Date().toISOString() }];
@@ -114,7 +117,7 @@ test.describe('記憶體', () => {
     await page.evaluate(() => { state.tab = 'event'; render(); });
     await expect(page.locator('#promptNote')).toBeHidden();
     await expect(page.locator('#promptNote')).toHaveText('');
-    await expect(page.locator('#flowStep3Note')).toContainText('匯入後可以逐段確認分類');
+    await expect(page.locator('#flowStep3Note')).toContainText('匯入前可以勾選想保留的事件');
     expect(page.errors).toEqual([]);
     await context.close();
   });
@@ -160,6 +163,14 @@ test.describe('記憶體', () => {
     expect(await realMemories(page)).toBe(1);
     expect(await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_read_file').annotations)).toMatchObject({ readOnlyHint: true, untrustedContentHint: true });
     expect(await page.evaluate(() => window.__webMcpTools.find(tool => tool.name === 'memory_shelf_import_memories').annotations)).toMatchObject({ readOnlyHint: false, consequentialHint: true });
+    const staged = await page.evaluate(events => window.__webMcpTools.find(t => t.name === 'memory_shelf_import_events')
+      .execute({ companion: '測試伴侶A', category: 'DIA', events }), [EV('甲', '2026-01-01'), EV('乙', '2026-01-02')]);
+    expect(staged.needsReview).toBe(true);
+    await page.locator('#eventReviewList input').first().uncheck();
+    expect(await page.evaluate(() => window.__webMcpTools.find(t => t.name === 'memory_shelf_pending_event').execute({})))
+      .toMatchObject({ review: { count: 2, selected: 1 } });
+    await page.click('#confirmEventReview');
+    expect(await page.evaluate(() => liveEvents().map(e => [e.cat, e.keywords]))).toEqual([['DIA', '乙']]);
     expect(page.errors).toEqual([]);
     await context.close();
   });
@@ -206,6 +217,39 @@ test.describe('記憶體', () => {
 });
 
 test.describe('事件', () => {
+  test('勾選與分類可接續，只有勾選的事件會編號、推進日期', async ({ browser }) => {
+    const { context, page } = await openDevice(browser, { viewport: { width: 360, height: 740 }, mobile: true });
+    await expect(page).toHaveTitle('伴侶記憶盒');
+    await page.evaluate(events => {
+      memoryShelf.addCompanion('測試伴侶A');
+      memoryShelf.importEvents(events, '測試伴侶A');
+    }, [EV('甲', '2026-01-01'), EV('略過', '2026-01-02'), EV('乙', '2026-01-03'), EV('丙', '2026-01-04')]);
+    const picks = page.locator('#eventReviewList input'), confirm = page.locator('#confirmEventReview');
+    await page.click('#unpickAllEvents');
+    await expect(confirm).toBeDisabled();
+    await page.click('#pickAllEvents');
+    await expect(page.locator('#eventReviewCount')).toHaveText('已選 4 / 4 則');
+    await picks.nth(1).uncheck();
+    await picks.nth(3).uncheck();
+    await page.locator('#eventReviewList select').first().selectOption('DIA');
+    await page.locator('#eventReviewList select').nth(2).selectOption('DIA');
+    await page.click('#eventReviewSheet [data-close]');
+    expect(await page.evaluate(() => liveEvents().length)).toBe(0);
+    await page.reload();
+    expect(await page.evaluate(ev => memoryShelf.importEvents([ev], '測試伴侶A'), EV('新批次', '2026-01-09'))).toMatchObject({ ok: false });
+    await page.getByRole('button', { name: '繼續挑選' }).click();
+    await expect(page.locator('#eventReviewCount')).toHaveText('已選 2 / 4 則');
+    await expect(picks.nth(1)).not.toBeChecked();
+    await expect(page.locator('#eventReviewList select').first()).toHaveValue('DIA');
+    expect(await page.locator('#eventReviewList').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    await confirm.click();
+    await expect(page.locator('#evPendingBar')).toBeHidden();
+    expect(await page.evaluate(() => liveEvents().map(e => [e.keywords, evCode(e)]))).toEqual([['甲','[DIA-01-01]'],['乙','[DIA-01-02]']]);
+    expect(await page.evaluate(() => eventRange('測試伴侶A').from)).toBe('2026-01-04');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('自動編號、日期進度、新增一篇事件與改短', async ({ browser }) => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(() => {
@@ -299,10 +343,11 @@ test.describe('事件', () => {
     await page.fill('#evBodyFormat', '[第幾篇-之幾] 關鍵字\n內容：');
     await page.waitForTimeout(450);
     const plainPrompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
+    expect(plainPrompt).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情。\n');
     expect(plainPrompt).not.toContain('category 固定寫');
     expect(plainPrompt).not.toContain('這次只整理「事件」這一類');
     expect(plainPrompt).not.toContain('使用對話的現實時間');
-    expect(plainPrompt).toContain('date：記憶匣接續整理用的日期');
+    expect(plainPrompt).toContain('date：記憶盒接續整理用的日期');
     expect(plainPrompt).not.toContain('每段內文控制在');
 
     await page.fill('#evItemLimit', '650');
@@ -332,10 +377,15 @@ test.describe('事件', () => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
     const prompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
+    expect(prompt).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情，依事件的性質選擇適合的類別。\n');
+    expect(prompt).toContain('沒有符合的事件時輸出 []');
+    const single = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A', 'DIA'));
+    expect(single).toContain('【規則】\n1. 挑選對兩人而言特別重要、值得長期記住的事情。\n');
+    expect(single).toContain('category：固定填「DIA」');
     expect(prompt).toContain('【這次整理】');
     expect(prompt).toContain('對話裡真的出現、之後能觸發這段內文的字詞');
     expect(prompt).toContain('時間：使用對話的現實時間');
-    expect(prompt).toContain('date：記憶匣接續整理用的日期');
+    expect(prompt).toContain('date：記憶盒接續整理用的日期');
     expect(prompt).not.toContain('每段內文控制在');
     expect(prompt).not.toContain('親密的內容');
     expect(prompt).not.toContain('不要自己補充或編造');
@@ -474,6 +524,19 @@ test.describe('事件', () => {
     await page.click('#formatTabEv');
     await expect(page.locator('#evCatsText')).toHaveValue('');
     expect(await page.evaluate(() => useCodes())).toBe(false);
+    await page.evaluate(() => {
+      closeSheets();
+      memoryShelf.addCompanion('測試伴侶A');
+      state.current = '測試伴侶A'; state.tab = 'event'; render();
+    });
+    await page.click('#importHere');
+    await page.fill('#importText', JSON.stringify([EV('無代號', '2026-01-01')]));
+    await page.click('#doImport');
+    await expect(page.locator('#eventReviewList input')).toBeChecked();
+    await expect(page.locator('#eventReviewList select')).toHaveCount(0);
+    await page.click('#cancelEventReview');
+    await expect(page.locator('#evPendingBar')).toBeHidden();
+    expect(await page.evaluate(() => liveEvents().length)).toBe(0);
     expect(page.errors).toEqual([]);
     await context.close();
   });
@@ -627,8 +690,8 @@ test.describe('使用說明', () => {
     await expect(page.locator('#flowMain')).toContainText('再請 AI 讀取這個網頁，告訴它要整理哪位伴侶的「記憶體」或「事件」');
     await expect(page.locator('#flowMain')).toContainText('點擊【交給 AI 整理】的「複製指令」');
     await expect(page.locator('#flowMain')).toContainText('AI 只能在聊天視窗回覆文字時');
-    await expect(page.locator('#flowMain')).toContainText('不用把檔案上傳到記憶匣');
-    await expect(page.locator('#guideSheet')).toContainText('頁面會開啟分類確認畫面');
+    await expect(page.locator('#flowMain')).toContainText('不用把檔案上傳到記憶盒');
+    await expect(page.locator('#guideSheet')).toContainText('頁面會開啟事件確認畫面');
     await expect(page.locator('#guideSheet')).not.toContainText('上限預設為 2000 字');
     await expect(page.locator('#guideSheet')).toContainText('記憶體、事件和設定會儲存在妳目前使用的這個瀏覽器裡');
     await expect(page.locator('#flowMain')).toContainText('下載備份');
@@ -667,7 +730,7 @@ test.describe('在 Claude Artifact 裡打開', () => {
   test('只顯示正式網址提示，不呼叫 db/user、不存資料、沒有 agent API', async ({ browser }) => {
     const { context, page } = await openDevice(browser, { init: claudeStub });
     await expect(page.locator('#retiredNotice')).toBeVisible();
-    await expect(page.locator('#retiredNotice')).toContainText('伴侶記憶匣只在正式網站更新，請改用正式版。');
+    await expect(page.locator('#retiredNotice')).toContainText('伴侶記憶盒只在正式網站更新，請改用正式版。');
     await expect(page.locator('.app')).toBeHidden();
     expect(await page.evaluate(() => window.__claudeUse)).toEqual([]);
     expect(await page.evaluate(() => window.__webMcpTools)).toEqual([]);
