@@ -475,7 +475,7 @@ if (window.claude) {
     </div>
     <div class="tools">
       <button class="tool" id="openGuide">使用說明<span class="latin">Guide</span></button>
-      <button class="tool" id="openFormat">記憶體格式與規則<span class="latin">Format</span></button>
+      <button class="tool" id="openFormat">格式與規則<span class="latin">Format</span></button>
       <button class="tool" id="openBackup">備份與搬移<span class="latin">Backup</span></button>
       <button class="tool" id="openPalette">配色<span class="latin">Theme</span></button>
     </div>
@@ -655,7 +655,7 @@ if (window.claude) {
 <div class="sheet-wrap" id="formatSheet" hidden>
   <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="formatTitle">
     <div class="sheet-head">
-      <div><span class="dash sky"></span><div class="latin">Format</div><h3 id="formatTitle">記憶體格式與規則</h3></div>
+      <div><span class="dash sky"></span><div class="latin">Format</div><h3 id="formatTitle">格式與規則</h3></div>
       <button class="x" data-close aria-label="關閉">×</button>
     </div>
     <div class="seg tab-seg" role="group" aria-label="記憶體或事件格式">
@@ -766,7 +766,7 @@ if (window.claude) {
       <li><div><b>在電腦打開正式網站</b><p>用電腦的瀏覽器打開上面的網址。不用登入，也不用建立 GitHub 帳號。</p></div></li>
       <li><div><b>新增一位伴侶</b><p>按左側「＋ 新增伴侶」，輸入對方的名字，再按「新增」。畫面會自動開啟這位伴侶的頁面。</p></div></li>
       <li><div><b>填妳在這段關係中的名字</b><p>在伴侶頁面最上方，填入妳在這段關係中的名字。</p></div></li>
-      <li><div><b>設定整理格式，或直接使用預設</b><p>打開左側「記憶體格式與規則」，用上方的「記憶體／事件」切換要調整的設定。想調整就直接修改；不想改就保留預設。想先確認整理出來的感覺，可以勾選「先試整理一則給我確認」。</p></div></li>
+      <li><div><b>設定整理格式，或直接使用預設</b><p>打開左側「格式與規則」，用上方的「記憶體／事件」切換要調整的設定。想調整就直接修改；不想改就保留預設。想先確認整理出來的感覺，可以勾選「先試整理一則給我確認」。</p></div></li>
       <li><div><b>選擇「記憶體」或「事件」</b><p>回到伴侶頁，選「記憶體」可按輪數或日期設定整理範圍，選「事件」可設定日期範圍。「到」留空就整理到最後。每位伴侶的範圍各自儲存。</p></div></li>
       <li><div><b>把對話檔交給 AI 整理</b>
         <p>依妳使用的 AI 與操作方式，選一種流程：</p>
@@ -790,7 +790,7 @@ if (window.claude) {
     <div class="step">
       <div class="step-title">小提醒</div>
       <ul class="tips">
-        <li>不調整任何設定也能使用。想換記憶體格式、事件類別或字數，再到「記憶體格式與規則」。</li>
+        <li>不調整任何設定也能使用。想換記憶體格式、事件類別或字數，再到「格式與規則」。</li>
         <li>「記憶體」適合依順序整理對話；「事件」適合挑出關係進展、劇情或人物設定等重要事情。</li>
         <li>每次都匯出完整對話就選「用輪數」接續；每次只匯出新的一段就選「用日期」。</li>
         <li>記憶體會從已整理的下一輪或隔天接續。想補整理同一天的對話，可以改「從」的日期。要更正進度，請展開「調整已整理進度」。</li>
@@ -1603,7 +1603,7 @@ function updatePromptSheet() {
     $("promptTitle").textContent = `${state.current} 的事件整理指令`;
     $("promptText").value = buildEventPrompt(state.current);
     $("customBadge").hidden = true;
-  $("promptHint").textContent = "依照事件格式、類別、日期範圍自動產生，直接複製就能用。想調整，到「記憶體格式與規則」切到「事件」，或寫在「其他給 AI 的提醒」。";
+  $("promptHint").textContent = "依照事件格式、類別、日期範圍自動產生，直接複製就能用。想調整，到「格式與規則」切到「事件」，或寫在「其他給 AI 的提醒」。";
     $("promptText").readOnly = true; $("editPrompt").hidden = true; $("regenPrompt").hidden = true;
     return;
   }
@@ -2214,7 +2214,7 @@ const itemLimit = () => optionalLimit(evSet().itemLimit);
 function catOf(name) {
   const cats = visibleCats(name), rec = state.companions.find(x => x.name === name) || {};
   return cats.find(c => c.code === rec.evCat) || cats[0]
-    || { code: "EVENT", name: "尚未設定事件類別", hint: "請先到「記憶體格式與規則」填寫事件類別。", empty: true };
+    || { code: "EVENT", name: "尚未設定事件類別", hint: "請先到「格式與規則」填寫事件類別。", empty: true };
 }
 function closeSlot(name, code, slot) { slot.closed = true; slot.end = slotLastDate(name, code, slot) || todayIso(); slot.updatedAt = Date.now(); }
 function openSlot(name, code) { const r = evRec(name, code); return r.slots.find(s => !s.closed) || newSlot(r); }
@@ -2379,7 +2379,7 @@ function stageEventReview(text, companion, category) {
   const name = String(companion || state.current || "").trim();
   if (!name) return { ok: false, error: "請先選一位伴侶。" };
   const cats = visibleCats(name);
-  if (!cats.length) return { ok: false, error: "請先到「記憶體格式與規則」設定事件類別。" };
+  if (!cats.length) return { ok: false, error: "請先到「格式與規則」設定事件類別。" };
   const { items: incoming, error } = parseEventImport(text, category || cats[0].code);
   if (error) return { ok: false, error };
   const valid = incoming.filter(e => e.keywords || Object.values(e.fields || {}).some(Boolean)).map(e => ({ ...e,
@@ -2721,7 +2721,7 @@ function renderEventList(cur) {
     $("stats").textContent = "尚未設定事件類別";
     const box = $("cards"); box.replaceChildren();
     const e = el("div", "empty panel");
-    e.append(el("strong", null, "先設定妳的事件類別"), document.createTextNode("到「記憶體格式與規則」切到「事件」，再填入妳慣用的事件代號與類別。"));
+    e.append(el("strong", null, "先設定妳的事件類別"), document.createTextNode("到「格式與規則」切到「事件」，再填入妳慣用的事件代號與類別。"));
     box.append(e);
     return;
   }
