@@ -40,6 +40,7 @@
 - 正式網址：**https://boo-usaki.github.io/LoveyDovey-memory-box/**
 - 舊 repo 名稱 `boo-usaki/memory-box` 與舊網址 `https://boo-usaki.github.io/memory-box/` 已退役，不再作為正式入口。
 - 伴侶記憶盒只有這一個正式版本，不再擴張平行版本。
+- 歡迎免費使用伴侶記憶盒及分享正式網站連結。作者保留著作權，未授權他人修改記憶盒的原始碼。聲明放在 README 與網站「使用說明」的正式網址下方，維持不附開源授權的做法。
 
 ## 使用方式
 
