@@ -14,7 +14,7 @@ const EVENT_GOAL = [
   '即使過了很久，日後聊起時，測試伴侶A記得就接得上話的那些。',
   '不用每段對話都寫，一則都沒有也可以。'
 ].join('\n');
-const REAL_DATE_FIELD = '- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的現實日期';
+const REAL_DATE_FIELD = '- date：填入這段對話的現實日期（YYYY-MM-DD），用來判斷整理進度，讓下次能接著整理。';
 
 const MEM = (from, title) => ({
   companion: '測試伴侶A', rounds: `${from}-${from + 9}`, title,
@@ -590,8 +590,8 @@ test.describe('事件', () => {
     expect(plainPrompt).not.toContain('這次只整理「事件」這一類');
     expect(plainPrompt).not.toContain('使用對話的現實時間');
     const [body, output] = plainPrompt.split('【輸出格式】');
-    expect(body).toContain(REAL_DATE_FIELD + '\n- companion：固定填「測試伴侶A」');
-    expect(output).not.toMatch(/^- (companion|category|date)：/m);
+    expect(body).not.toMatch(/^- (companion|category|date)：/m);
+    expect(output).toContain('- companion：固定填「測試伴侶A」\n' + REAL_DATE_FIELD);
     expect(plainPrompt).not.toMatch(/- category：|"category"/);
     expect(plainPrompt).not.toContain('每段內文控制在');
 
@@ -636,13 +636,17 @@ test.describe('事件', () => {
       expect(body).toContain([
         '- 時間：使用對話的現實時間',
         '- 地點',
-        '- 細節（分成幾行，用陣列）：分行寫事情經過和重要對話；對話保留說話者姓名，格式是「名字：「……」」',
-        REAL_DATE_FIELD,
-        '- companion：固定填「測試伴侶A」',
-        '- category：'
+        '- 細節（分成幾行，用陣列）：分行寫事情經過和重要對話；對話保留說話者姓名，格式是「名字：「……」」'
       ].join('\n'));
-      expect(output).toMatch(/^\n請只輸出一個 JSON 陣列/);
-      expect(output).not.toMatch(/^- (companion|category|date)：/m);
+      expect(body).not.toMatch(/^- (companion|category|date)：/m);
+      expect(output).toContain([
+        '以下欄位供記憶盒辨識與整理資料使用：',
+        '- companion：固定填「測試伴侶A」',
+        eventPrompt === single ? '- category：固定填「DIA」' : '- category：從上方類別選最合適的一個，填代號',
+        REAL_DATE_FIELD,
+        '',
+        '請只輸出一個 JSON 陣列'
+      ].join('\n'));
       expect(eventPrompt.match(/接得上話/g)).toHaveLength(1);
     }
     expect(single).toContain(EVENT_GOAL);
@@ -694,7 +698,9 @@ test.describe('事件', () => {
       return memoryShelf.eventPrompt('測試伴侶A');
     });
     expect(statusPrompt).toContain('時間：使用對話狀態欄的時間；沒有狀態欄時間時，使用對話的現實時間');
-    expect(statusPrompt.split('【輸出格式】')[0]).toContain('- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的狀態欄日期，沒有狀態欄日期時填現實日期');
+    const [body, output] = statusPrompt.split('【輸出格式】');
+    expect(body).not.toMatch(/^- (companion|category|date)：/m);
+    expect(output).toContain('- date：填入這段對話的狀態欄日期（YYYY-MM-DD），若無則使用現實日期，用來判斷整理進度，讓下次能接著整理。');
     expect(statusPrompt).not.toContain('聊到往事');
     expect(statusPrompt).not.toContain('18 歲時');
     expect(page.errors).toEqual([]);
