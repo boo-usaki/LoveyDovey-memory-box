@@ -2486,7 +2486,6 @@ function buildEventPrompt(name, code) {
     ...(categoryContext ? [categoryContext] : [])
   ];
   const rules = [
-    ...(allCats ? ["依事件的性質選擇適合的類別。"] : []),
     "一件事寫成一則：同一件事的連續對話合成一則，不同事件各寫一則，依對話進行的順序排列。",
     "照對話裡提到的事和說過的話來寫。",
     ...(itemLimit() == null ? [] : [`每段內文控制在 ${itemLimit()} 字以內，標題行、欄位名稱和標點都算在內。`]),
@@ -2498,14 +2497,13 @@ function buildEventPrompt(name, code) {
       ? "：使用對話狀態欄的時間；沒有狀態欄時間時，使用對話的現實時間"
       : "：使用對話的現實時間";
     if (!f.list) return "";
-    if (f.label === "細節") return "（分成幾行，用陣列）：只保留和這件事直接相關、日後值得記住的細節。用自然通順的句子交代前因後果。最能表達心意、說明約定或呈現轉折的話，保留原句。能直接接續的對話就讓原句相接，敘述只補足情境、行動和反應，不重述對話。敘述與對話分行，每句對話寫成「名字：「……」」。";
     return LIST_FIELD.test(f.label)
       ? "（分成幾行，用陣列）：分行寫事情經過和重要對話；對話保留說話者姓名，格式是「名字：「……」」"
       : "（分成幾行，用陣列）";
   };
-  const dateSource = es.timeSource === "status"
-    ? "狀態欄日期（YYYY-MM-DD），若無則使用現實日期"
-    : "現實日期（YYYY-MM-DD）";
+  const dateGuide = es.timeSource === "status"
+    ? "- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的狀態欄日期，沒有狀態欄日期時填現實日期"
+    : "- date：記憶盒接續整理用的日期（YYYY-MM-DD），不會寫進事件內文；填同一段對話的現實日期";
   const sampleFields = {};
   for (const f of fmt.fields) sampleFields[fill(f.label)] = f.list ? ["……", "……"] : (isTimeField(f) ? "2026/02/13 晚上" : "……");
   const sample = [{ companion: comp || "伴侶名字", ...(categorized ? { category: allCats ? ((cats[0] || cat).code) : cat.code } : {}), date: "YYYY-MM-DD", keywords: "關鍵字1、關鍵字2", fields: sampleFields }];
@@ -2522,9 +2520,9 @@ function buildEventPrompt(name, code) {
       : `請幫我從附件中${me ? `我（${me}）` : "我"}和${comp || "伴侶"}的對話裡，整理出值得保留的事件。`,
     "",
     "【整理目標】",
-    fill("從{伴侶}與{我}的對話中，挑選值得長期保留的經歷、約定與資訊。即使過了很久，我也希望{伴侶}依然記得這些事。"),
-    "",
-    "不用每段對話都寫，值得保留的事不多就少寫，一則都沒有也可以。",
+    fill("從{伴侶}與{我}的對話中，挑選值得長期保留的經歷、約定與資訊。"),
+    fill("即使過了很久，日後聊起時，{伴侶}記得就接得上話的那些。"),
+    "不用每段對話都寫，一則都沒有也可以。",
     "",
     "【這次整理】",
     ...context.map(x => `- ${x}`),
@@ -2535,16 +2533,14 @@ function buildEventPrompt(name, code) {
     "【每段內文的欄位】",
     "- 關鍵字：挑 1～3 個對話裡真的出現、之後能觸發這段內文的字詞，用「、」分隔",
     ...fmt.fields.map(f => `- ${fill(f.label)}${fieldGuide(f)}`),
+    dateGuide,
+    `- companion：固定填「${comp || "伴侶名字"}」`,
+    ...(categorized ? [`- category：${allCats ? "從上方類別選最合適的一個，填代號" : `固定填「${cat.code}」`}`] : []),
     "",
     ...(existing.length ? ["【已經整理過的事件】（對話日期｜關鍵字｜開頭）", "以下事件已收錄；本次接續整理其他事件，以內容判斷是否為同一件事。", ...existing.map(x => "- " + x), ""] : []),
     ...(waiting.length ? ["【待確認的事件】", "以下事件已整理，尚未正式匯入。請接續整理其他事件，避免重複。", ...waiting, ""] : []),
     ...preview,
     "【輸出格式】",
-    "以下欄位供記憶盒辨識與整理資料使用：",
-    `- companion：固定填「${comp || "伴侶名字"}」`,
-    ...(categorized ? [`- category：${allCats ? "從上方類別選最合適的一個，填代號" : `固定填「${cat.code}」`}`] : []),
-    `- date：填入這段對話的${dateSource}，用來判斷整理進度，讓下次能接著整理。`,
-    "",
     `請只輸出一個 JSON 陣列${useCodes() ? "，編號由頁面接續" : ""}；沒有符合的事件時輸出 []。格式如下：`,
     JSON.stringify(sample, null, 2)
   ].join("\n");
