@@ -378,6 +378,48 @@ test.describe('記憶體', () => {
 });
 
 test.describe('事件', () => {
+  test('編輯首行從 CS-01-01 移到 DIA-01-07，重開、複製和下次編號都跟著更新', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const name = '測試伴侶A';
+    const before = await page.evaluate(({ name, daily, profile }) => {
+      memoryShelf.addCompanion(name);
+      memoryShelf.importEvents(daily, name, 'DIA');
+      memoryShelf.importEvents([profile], name, 'CS');
+      return { ...state.events.find(e => e.cat === 'CS') };
+    }, { name, daily: Array.from({ length: 6 }, (_, i) => EV('日常' + i, '2026-02-02')),
+      profile: { ...EV('改分類', '2026-01-31'), date: '2026-02-03' } });
+    const original = page.locator('.ev-item').filter({ hasText: '[CS-01-01]' });
+    await original.getByText('編輯').click();
+    const editor = page.locator('.ev-item textarea');
+    await editor.fill((await editor.inputValue()).replace('[CS-01-01]', '[DIA-01-07]'));
+    await page.locator('.ev-item').getByText('儲存', { exact: true }).click();
+    const moved = page.locator('.ev-item').filter({ hasText: '[DIA-01-07]' });
+    await expect(moved).toHaveCount(1, { timeout: 2000 });
+    await expect(original).toHaveCount(0);
+    await page.reload();
+    await page.click('#tabEv');
+    await expect(moved).toContainText('改分類');
+    await expect(page.locator('.slot-head').filter({ hasText: '[CS-01]' })).toHaveCount(0);
+    const after = await page.evaluate(name => ({
+      item: state.events.find(e => e.keywords === '改分類'),
+      body: slotBody(name, 'DIA', evRec(name, 'DIA').slots[0]),
+      old: memoryShelf.events(name, 'CS').flatMap(s => s.items),
+      count: liveEvents().length
+    }), name);
+    expect(after.item).toMatchObject({ ...before, cat: 'DIA', idx: 7, updatedAt: expect.any(Number) });
+    expect(after.body).toContain('[DIA-01-07] 改分類');
+    expect(after.old).toEqual([]);
+    expect(after.count).toBe(7);
+    await page.evaluate(({ name, e }) => memoryShelf.importEvents([e], name, 'DIA'), { name, e: EV('再接續', '2026-02-04') });
+    await expect(page.locator('.ev-code').last()).toHaveText('[DIA-01-08]');
+    await page.evaluate(async () => restoreBackup(backupJSON()));
+    await expect(moved).toHaveCount(1);
+    await page.evaluate(({ name, e }) => memoryShelf.importEvents([e], name, 'CS'), { name, e: EV('新設定', '2026-02-05') });
+    await expect(page.locator('.ev-code').last()).toHaveText('[CS-01-02]');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
   test('待確認提示只在所屬伴侶的事件頁，位於操作面板和事件清單之間', async ({ browser }) => {
     const { context, page } = await openDevice(browser);
     await page.evaluate(events => {
@@ -604,6 +646,95 @@ test.describe('事件', () => {
     await page.click('#confirmEventReview');
     expect(await page.evaluate(() => getPending().queue[0].keywords)).toBe('丙');
     expect(await page.evaluate(() => liveEvents().map(evCode))).toEqual(['[FIR-01-01]']);
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('改編號碰到已用號碼、代號錯誤或篇幅不足時保留原卡與草稿，可直接修正再存', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    const saved = await page.evaluate(([daily, profile]) => {
+      const name = '測試伴侶A';
+      memoryShelf.addCompanion(name);
+      memoryShelf.importEvents([daily], name, 'DIA');
+      memoryShelf.importEvents([profile], name, 'CS');
+      return JSON.stringify(state.events);
+    }, [EV('日常', '2026-03-01'), EV('原始', '2026-03-02')]);
+    await page.locator('.ev-item').filter({ hasText: '[CS-01-01]' }).getByText('編輯').click();
+    const editor = page.locator('.ev-item textarea');
+    const draft = (await editor.inputValue()).replace('原始', '新的關鍵字').replace('家裡', '咖啡廳');
+    const store = async code => {
+      const text = draft.replace('CS-01-01', code);
+      await editor.fill(text);
+      await page.locator('.ev-item').getByText('儲存', { exact: true }).click();
+      return text;
+    };
+    const warning = page.locator('.ev-item [role="alert"]');
+    for (const [code, hint] of [['DIA-01-01', '已被使用'], ['XYZ-01-07', '找不到'], ['DIA-01-00', '篇號和則號'], ['DIA-01', '篇號和則號']]) {
+      const text = await store(code);
+      await expect(warning).toContainText(hint);
+      await expect(editor).toHaveValue(text);
+    }
+    await page.evaluate(() => { evRec(state.current, 'DIA').slots[0].baseIdx = 4; });
+    await store('DIA-01-04');
+    await expect(warning).toContainText('已被使用');
+    await page.evaluate(() => { evRec(state.current, 'DIA').slots[0].baseIdx = 0; });
+    await page.evaluate(() => { evSet().slotLimit = '65'; });
+    const text = await store('DIA-01-02');
+    await expect(warning).toContainText('上限');
+    await expect(editor).toHaveValue(text);
+    expect(await page.evaluate(() => JSON.stringify(state.events))).toBe(saved);
+    await page.evaluate(() => { evSet().slotLimit = ''; });
+    await store('DIA-01-02');
+    await expect(page.locator('.ev-item').filter({ hasText: '[DIA-01-02]' })).toContainText('咖啡廳');
+    await expect(page.locator('.ev-item').filter({ hasText: '[DIA-01-01]' })).toContainText('日常');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('已轉移事件可移到新類別、調整則號，移動失敗不改寫資料，其他伴侶可用相同號碼', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(e => {
+      memoryShelf.addCompanion('測試伴侶B');
+      memoryShelf.importEvents([e], '測試伴侶B', 'DIA');
+      memoryShelf.addCompanion('測試伴侶A');
+      memoryShelf.importEvents([{ ...e, transferred: true }], '測試伴侶A', 'CS');
+    }, EV('已轉移測試', '2026-02-03'));
+    await page.click('#showDone');
+    const edit = async code => {
+      await page.locator('.ev-item').getByText('編輯').click();
+      const ta = page.locator('.ev-item textarea');
+      await ta.fill((await ta.inputValue()).replace(/^\[.*?\]/, '[' + code + ']'));
+    };
+    const save = () => page.locator('.ev-item').getByText('儲存', { exact: true }).click();
+    await edit('DIA-01-01');
+    await page.evaluate(() => { window.oldSet = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw Error('full'); }; });
+    await save();
+    await expect(page.locator('.ev-item [role="alert"]')).toContainText('無法儲存');
+    expect(await page.evaluate(() => memoryShelf.events('測試伴侶A', 'DIA'))).toEqual([]);
+    await page.evaluate(() => { Storage.prototype.setItem = window.oldSet; });
+    await save();
+    await expect(page.locator('.ev-item.done .ev-code')).toHaveText('[DIA-01-01]');
+    await edit('DIA-01-07');
+    await save();
+    await expect(page.locator('.ev-item.done .ev-code')).toHaveText('[DIA-01-07]');
+    expect(await page.evaluate(() => memoryShelf.events('測試伴侶B', 'DIA')[0].items[0].code)).toBe('DIA-01-01');
+    expect(page.errors).toEqual([]);
+    await context.close();
+  });
+
+  test('不使用代號時仍可編輯事件關鍵字與內文', async ({ browser }) => {
+    const { context, page } = await openDevice(browser);
+    await page.evaluate(e => {
+      memoryShelf.addCompanion('測試伴侶A');
+      Object.assign(evSet(), { cats: '', format: PLAIN_FORMAT, title: PLAIN_TITLE });
+      memoryShelf.importEvents([e], state.current, 'EVENT');
+    }, EV('日常', '2026-03-01'));
+    await page.locator('.ev-item').getByText('編輯').click();
+    const editor = page.locator('.ev-item textarea');
+    await editor.fill((await editor.inputValue()).replace('日常', '散步').replace('家裡', '公園'));
+    await page.locator('.ev-item').getByText('儲存', { exact: true }).click();
+    await expect(page.locator('.ev-kw')).toHaveText('散步');
+    await expect(page.locator('.ev-meta')).toContainText('公園');
     expect(page.errors).toEqual([]);
     await context.close();
   });

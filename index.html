@@ -2293,7 +2293,9 @@ function placeQueue(queue, ctx) {
     const e = queue[0], comp = e.companion, cat = e.cat, r = evRec(comp, cat);
     const canonical = evCanonical(e), twin = state.events.find(x => evCanonical(x) === canonical);
     if (twin && !twin.deleted) { ctx.dupes++; queue.shift(); continue; }
-    const id = twin ? twin.id : evFingerprint(e);
+    let id = twin ? twin.id : evFingerprint(e);
+    // A previously edited event keeps its original identity when the old text is imported again.
+    if (!twin && state.events.some(item => item.id === id)) id += "-" + crypto.randomUUID();
     if (liveEvents().some(x => x.companion === comp && x.cat === cat && x.keywords === e.keywords && (x.date || "") === (e.date || ""))) ctx.similar++;
     const slot = openSlot(comp, cat);
     const probe = { ...e, slot: slot.no, idx: nextIdx(comp, cat, slot) };
@@ -2738,6 +2740,8 @@ function renderEventList(cur) {
     const slots = r.slots.slice().sort((a, b) => b.no - a.no).filter(s => {
       const items = slotItems(cur.name, cat.code, s.no);
       if (done) return items.some(e => e.transferred);
+      // An emptied source still remembers its numbering for the next import.
+      if (!items.length && !s.base && !s.start && s.hw && !(p?.cat === cat.code && p.slotNo === s.no)) return false;
       return !s.closed || items.some(e => !e.transferred);
     });
     slots.forEach(slot => groups.push({ cat, slot }));
@@ -2823,8 +2827,88 @@ function slotCard(name, code, slot, done) {
   return c;
 }
 
+/* The heading is editable. Validate the entire move before touching either category. */
+function saveEventEdit(e, text) {
+  const tpl = evFormat().head.trim(), name = e.companion;
+  const blocks = parseEventBlocks(tpl ? text : `【${e.keywords || "事件"}】\n${text}`, true);
+  if (!blocks.length) return { error: tpl ? "第一行要保留事件的標題行" : "讀不到這段內文" };
+  if (blocks.length !== 1) return { error: "一次只能編輯一則，請檢查是否有多餘的標題行。" };
+  const b = blocks[0], next = { ...e, updatedAt: Date.now() };
+  if (tpl && b.keywords) next.keywords = b.keywords;
+  const body = s => tpl ? s.split(/\r?\n/).slice(1).join("\n") : s;
+  if (body(text) !== body(eventText(e))) {
+    next.fields = b.fields;
+    const d = isoDate(b.fields["時間"]);
+    if (d && d !== isoDate(e.fields?.["時間"])) next.date = d;
+  }
+  if (useCodes() && tpl.includes("{代號}")) {
+    if (!b.cat) return { error: `請保留完整的事件代號，例如 ${evCode(e)}。` };
+    if (!knownCat(name, b.cat)) return { error: `找不到「${b.cat}」這個類別，請確認代號。` };
+    next.cat = b.cat;
+    if (tpl.includes("{欄號}")) next.slot = b.slot;
+    if (tpl.includes("{則號}")) next.idx = b.idx;
+    if (![next.slot, next.idx].every(n => Number.isSafeInteger(n) && n > 0)) {
+      return { error: `請填完整的篇號和則號，兩者都要從 1 開始。例如 ${evCode(e)}。` };
+    }
+  }
+  const moved = next.cat !== e.cat || next.slot !== e.slot || next.idx !== e.idx;
+  const rec = companionRecord(name), previous = rec.ev;
+  if (moved) {
+    const r = peekEv(name, next.cat), dest = r.slots.find(s => s.no === next.slot);
+    const sameSlot = next.cat === e.cat && next.slot === e.slot;
+    const pending = getPending(name);
+    if (pending && [e, next].some(x => x.cat === pending.cat && x.slot === pending.slotNo)) {
+      return { error: "請先處理這篇待確認的篇幅，再移動事件。" };
+    }
+    if (slotItems(name, next.cat, next.slot).some(x => x !== e && x.idx === next.idx) || next.idx <= (dest?.baseIdx || 0)) {
+      return { error: `${evCode(next)} 已被使用，請換一個編號。原本的事件沒有變動。` };
+    }
+    if (!dest && (next.slot !== nextSlotNo(r) || r.slots.some(s => !s.closed))) {
+      return { error: `找不到 ${slotDisplayTitle(next.cat, { no: next.slot })}，請確認篇號。` };
+    }
+    const limit = slotLimit();
+    if (limit != null) {
+      const used = dest ? charCount(slotBody(name, next.cat, dest)) : 0;
+      const total = used + charCount(eventText(next)) + (sameSlot ? -charCount(eventText(e)) : used ? charCount(EVENT_SEPARATOR) : 0);
+      if (total > limit) return { error: `移動後這篇會有 ${total} 字，超過 ${limit} 字上限。請先改短或選擇其他篇。` };
+    }
+    // Keep both numbering histories, including the original number, and leave other cards untouched.
+    const categories = { ...previous };
+    for (const code of new Set([e.cat, next.cat])) {
+      const record = peekEv(name, code);
+      categories[code] = { ...record, slots: record.slots.map(s => ({ ...s })) };
+    }
+    const source = categories[e.cat].slots.find(s => s.no === e.slot);
+    if (!source) return { error: "找不到原本的事件篇號，請先複製保留編輯內容。" };
+    const target = categories[next.cat].slots.find(s => s.no === next.slot) || newSlot(categories[next.cat]);
+    source.hw = Math.max(source.hw || 0, e.idx);
+    target.hw = Math.max(target.hw || 0, next.idx);
+    source.updatedAt = target.updatedAt = next.updatedAt;
+    if (!sameSlot) {
+      for (const [code, slot] of [[e.cat, source], [next.cat, target]]) {
+        const items = slotItems(name, code, slot.no).filter(x => x !== e);
+        if (slot === target) items.push(next);
+        const dates = items.map(x => x.date).filter(Boolean).sort();
+        if (!slot.base) slot.start = dates[0] || "";
+        if (slot.closed) slot.end = dates.at(-1) || slot.start;
+      }
+    }
+    rec.ev = categories;
+  }
+  const index = state.events.indexOf(e);
+  state.events[index] = next;
+  save();
+  if (!state.saveOk) {
+    state.events[index] = e;
+    rec.ev = previous;
+    return { error: "瀏覽器無法儲存，請先複製保留編輯內容，再檢查儲存空間。" };
+  }
+  return { moved, next };
+}
+
 function eventItem(e) {
   const w = el("div", "ev-item" + (e.transferred ? " done" : ""));
+  w.dataset.eventId = e.id;
   const text = eventText(e), n = charCount(text), lim = itemLimit();
   const view = () => {
     w.replaceChildren();
@@ -2862,17 +2946,24 @@ function eventItem(e) {
     const cnt = el("span", "count"); const upd = () => { const count = charCount(ta.value); cnt.textContent = lim == null ? `${count} 字` : `${count} / ${lim} 字`; }; upd(); ta.addEventListener("input", upd);
     const cancel = el("button", "btn sm", "取消"); cancel.onclick = view;
     const ok = el("button", "btn sm primary", "儲存");
+    const message = el("p", "result");
+    message.setAttribute("role", "alert"); message.hidden = true;
+    ta.addEventListener("input", () => { message.hidden = true; });
     ok.onclick = () => {
-      const hasHead = !!evFormat().head.trim();
-      const b = parseEventBlocks(hasHead ? ta.value : `【${e.keywords || "事件"}】\n${ta.value}`, true)[0];
-      if (!b) { toast(hasHead ? "第一行要保留事件的標題行" : "讀不到這段內文"); return; }
-      if (hasHead) e.keywords = b.keywords || e.keywords;
-      e.fields = b.fields;
-      const d = isoDate(b.fields["時間"] || ""); if (d) e.date = d;
-      e.updatedAt = Date.now(); save(); render(); toast("已儲存");
+      const result = saveEventEdit(e, ta.value);
+      if (result.error) { message.textContent = result.error; message.hidden = false; return; }
+      render();
+      if (result.moved) {
+        const moved = Array.from($("cards").querySelectorAll(".ev-item")).find(item => item.dataset.eventId === e.id);
+        moved?.scrollIntoView({ block: "center" });
+        toast(`已從 ${evCode(e)} 移到 ${evCode(result.next)}`);
+      } else toast("已儲存");
     };
     act.append(cnt, del, cancel, ok);
-    w.append(ta, act); ta.focus();
+    if (useCodes() && evFormat().head.includes("{代號}")) {
+      w.append(el("span", "muted", "修改第一行的代號或編號，儲存後會移到指定位置。"));
+    }
+    w.append(ta, message, act); ta.focus();
   };
   view();
   return w;
