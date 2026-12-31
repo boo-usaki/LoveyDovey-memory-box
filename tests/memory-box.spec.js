@@ -352,7 +352,11 @@ test.describe('事件', () => {
     expect(plainPrompt).not.toContain('category 固定寫');
     expect(plainPrompt).not.toContain('這次只整理「事件」這一類');
     expect(plainPrompt).not.toContain('使用對話的現實時間');
-    expect(plainPrompt).toContain('date：記憶盒接續整理用的日期');
+    const [body, output] = plainPrompt.split('【輸出格式】');
+    expect(body).not.toMatch(/^- (companion|category|date)：/m);
+    expect(output).toContain('- companion：固定填「測試伴侶A」');
+    expect(output).toContain('- date：填入這段對話的現實日期（YYYY-MM-DD）');
+    expect(output).not.toMatch(/- category：|"category"/);
     expect(plainPrompt).not.toContain('每段內文控制在');
 
     await page.fill('#evItemLimit', '650');
@@ -387,6 +391,11 @@ test.describe('事件', () => {
     expect(prompt).toContain('沒有符合的事件時輸出 []');
     const single = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A', 'DIA'));
     for (const eventPrompt of [prompt, single]) {
+      const [body, output] = eventPrompt.split('【輸出格式】');
+      expect(body).toContain('【每段內文的欄位】\n- 關鍵字');
+      expect(body).toContain('- 細節（');
+      expect(body).not.toMatch(/^- (companion|category|date)：/m);
+      expect(output).toMatch(/- companion：固定填「測試伴侶A」\n- category：.+\n- date：填入這段對話的現實日期（YYYY-MM-DD），用來判斷整理進度，讓下次能接著整理。\n\n請只輸出/);
       const details = eventPrompt.split('\n').find(line => line.startsWith('- 細節（'));
       expect(details).toContain('只保留和這件事直接相關、日後值得記住的細節');
       expect(details).toContain('自然通順的句子交代前因後果');
@@ -401,7 +410,6 @@ test.describe('事件', () => {
     expect(prompt).toContain('【這次整理】');
     expect(prompt).toContain('對話裡真的出現、之後能觸發這段內文的字詞');
     expect(prompt).toContain('時間：使用對話的現實時間');
-    expect(prompt).toContain('date：記憶盒接續整理用的日期');
     expect(prompt).not.toContain('每段內文控制在');
     expect(prompt).not.toContain('親密的內容');
     expect(prompt).not.toContain('不要自己補充或編造');
@@ -438,13 +446,13 @@ test.describe('事件', () => {
     await page.evaluate(() => memoryShelf.addCompanion('測試伴侶A', '測試使用者A'));
     const realPrompt = await page.evaluate(() => memoryShelf.eventPrompt('測試伴侶A'));
     expect(realPrompt).toContain('時間：使用對話的現實時間');
-    expect(realPrompt).toContain('填同一段對話的現實日期');
+    expect(realPrompt).toContain('填入這段對話的現實日期（YYYY-MM-DD），用來判斷整理進度，讓下次能接著整理。');
     const statusPrompt = await page.evaluate(() => {
       evSet().timeSource = 'status'; save();
       return memoryShelf.eventPrompt('測試伴侶A');
     });
     expect(statusPrompt).toContain('時間：使用對話狀態欄的時間；沒有狀態欄時間時，使用對話的現實時間');
-    expect(statusPrompt).toContain('填同一段對話的狀態欄日期，沒有狀態欄日期時填現實日期');
+    expect(statusPrompt.split('【輸出格式】')[1]).toContain('填入這段對話的狀態欄日期（YYYY-MM-DD），若無則使用現實日期，用來判斷整理進度，讓下次能接著整理。');
     expect(statusPrompt).not.toContain('聊到往事');
     expect(statusPrompt).not.toContain('18 歲時');
     expect(page.errors).toEqual([]);
