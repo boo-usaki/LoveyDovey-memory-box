@@ -8,7 +8,7 @@ const PAGE = pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const OFFICIAL = 'https://boo-usaki.github.io/LoveyDovey-memory-box/';
 const OLD_SYNC_KEY = 'companion-memory-shelf.sync';
 const BACKUP_PASSWORD = '只給自己的密碼123';
-const EVENT_GOAL = '【整理目標】\n即使過了很久，測試伴侶A依然記得與測試使用者A之間那些特別重要的事情。從對話中挑選值得長期保留的經歷、約定與資訊，讓日後提起這件事時，仍然知道當時發生了什麼、有哪些重要細節，以及這件事對彼此的意義。';
+const EVENT_GOAL = '【整理目標】\n從測試伴侶A與測試使用者A的對話中，挑選值得長期保留的經歷、約定與資訊。即使過了很久，我也希望測試伴侶A依然記得這些事。\n\n不用每段對話都寫，值得保留的事不多就少寫，一則都沒有也可以。';
 
 const MEM = (from, title) => ({
   companion: '測試伴侶A', rounds: `${from}-${from + 9}`, title,
